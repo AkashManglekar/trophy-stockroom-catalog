@@ -35,6 +35,7 @@ import {
 import {
   attentionReasons,
   errMsg,
+  pendingDetails,
   priceFor,
   useAdjustments,
   useBills,
@@ -60,6 +61,7 @@ import { swatchOf } from "@/lib/variants";
 import { BulkAdjust, StockAdjustForm } from "@/components/StockAdjust";
 import { AddStockForm } from "@/components/AddStock";
 import { EditDetails } from "@/components/EditDetails";
+import { CompletePurchase } from "@/components/CompletePurchase";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { publicCatalogueUrl } from "@/lib/hosts";
@@ -106,8 +108,9 @@ function ProductsPage() {
       .map((p) => ({
         p,
         attn: attentionReasons(p, ref.data!, families.data ?? [], photoMap.get(p.id)?.length ?? 0),
+        pend: pendingDetails(p, ref.data!),
       }))
-      .filter(({ p, attn }) => {
+      .filter(({ p, attn, pend }) => {
         const internal = !!families.data?.find((f) => f.id === p.family_id)?.internal;
         const shown = !HIDDEN_STATUSES.includes(p.status);
         return (
@@ -116,11 +119,13 @@ function ProductsPage() {
             ? shown
             : search.status === "ATTN"
               ? attn.length > 0 && shown
-              : search.status === "INTERNAL"
-                ? internal && shown
-                : search.status === "PUBLIC"
-                  ? !internal && shown
-                  : p.status === search.status)
+              : search.status === "PENDING"
+                ? pend.length > 0 && shown
+                : search.status === "INTERNAL"
+                  ? internal && shown
+                  : search.status === "PUBLIC"
+                    ? !internal && shown
+                    : p.status === search.status)
         );
       })
       .filter(
@@ -132,6 +137,7 @@ function ProductsPage() {
             p.friendly_name,
             p.spec_code,
             p.description,
+            ...(p.alias_codes ?? []),
             vendors.data?.find((v) => v.id === p.preferred_vendor_id)?.display_name,
           ]
             .join(" ")
@@ -177,6 +183,7 @@ function ProductsPage() {
           stock: items.reduce((a, x) => a + x.p.stock, 0),
           photo: withPhoto ? (photoMap.get(withPhoto.p.id)?.[0]?.path ?? "") : "",
           attn: [...new Set(items.flatMap((x) => x.attn))],
+          pend: [...new Set(items.flatMap((x) => x.pend))],
           sizes: items
             .map((x) => variantLabel(x.p, ref.data, hasManyFinishes(items)))
             .filter(Boolean),
@@ -203,6 +210,7 @@ function ProductsPage() {
   const stockValue = rows.reduce((a, { p }) => a + (p.landed ?? 0) * p.stock, 0);
   const low = rows.filter(({ attn }) => attn.includes("low stock")).length;
   const noPhoto = rows.filter(({ attn }) => attn.includes("photo")).length;
+  const pendingCount = rows.filter(({ pend }) => pend.length > 0).length;
   const archived = (products.data ?? []).filter((p) => p.status === "Archived").length;
   const internalCount = (families.data ?? []).filter(
     (f) =>
@@ -228,6 +236,13 @@ function ProductsPage() {
               >
                 <Link to="/products/new" search={{}}>
                   <Plus className="size-4" /> Add product
+                </Link>
+              </Button>
+            )}
+            {canPublish && (
+              <Button size="sm" variant="outline" className="rounded-full" asChild>
+                <Link to="/products/new" search={{ quick: true }}>
+                  <Plus className="size-4" /> Quick add
                 </Link>
               </Button>
             )}
@@ -282,6 +297,7 @@ function ProductsPage() {
           >
             <option value="">Any status (not archived)</option>
             <option value="ATTN">Needs attention</option>
+            <option value="PENDING">Details pending (vendor / cost)</option>
             <option value="PUBLIC">On the catalogue</option>
             <option value="INTERNAL">Internal stock</option>
             {PRODUCT_STATUSES.map((s) => (
@@ -299,6 +315,13 @@ function ProductsPage() {
           <Pill>stock value {inr(Math.round(stockValue))}</Pill>
           {low ? <Pill tone="warn">{low} at or below reorder</Pill> : null}
           {noPhoto ? <Pill>{noPhoto} without photos</Pill> : null}
+          {pendingCount && search.status !== "PENDING" ? (
+            <button onClick={() => set({ status: "PENDING" })}>
+              <Pill tone="warn" className="cursor-pointer underline-offset-2 hover:underline">
+                {pendingCount} {pendingCount === 1 ? "size needs" : "sizes need"} vendor / cost
+              </Pill>
+            </button>
+          ) : null}
           {internalCount && search.status !== "INTERNAL" ? (
             <button onClick={() => set({ status: "INTERNAL" })}>
               <Pill className="cursor-pointer underline-offset-2 hover:underline">
@@ -363,6 +386,7 @@ function ProductsPage() {
                     onClick={() => open(g)}
                     className={cn(
                       "card-lift grid min-w-0 overflow-hidden text-left",
+                      g.pend.length > 0 && "outline-2 outline-dashed outline-warning",
                       on && "ring-2 ring-accent",
                     )}
                   >
@@ -396,6 +420,11 @@ function ProductsPage() {
                       {g.attn.includes("name") && (
                         <Pill tone="warn" className="w-fit">
                           name needed
+                        </Pill>
+                      )}
+                      {g.pend.length > 0 && (
+                        <Pill tone="warn" className="w-fit">
+                          details pending · {g.pend.join(", ")}
                         </Pill>
                       )}
                       {g.sample && <Pill className="w-fit">sample</Pill>}
@@ -433,6 +462,7 @@ function ProductsPage() {
                         onClick={() => open(g)}
                         className={cn(
                           "cursor-pointer border-t hover:bg-muted/60",
+                          g.pend.length > 0 && "border-l-4 border-l-warning",
                           on && "bg-accent/10",
                         )}
                       >
@@ -445,6 +475,11 @@ function ProductsPage() {
                         <td className="p-2.5">
                           {g.name} {g.attn.includes("name") && <Pill tone="warn">name needed</Pill>}
                           {g.internal && <Pill className="ml-1">internal</Pill>}
+                          {g.pend.length > 0 && (
+                            <Pill tone="warn" className="ml-1">
+                              details pending
+                            </Pill>
+                          )}
                         </td>
                         <td className="hidden p-2.5 text-xs sm:table-cell">
                           {g.sizes[0] || "—"}
@@ -540,7 +575,7 @@ function ProductBills({ productId }: { productId: string }) {
   );
 }
 
-type Row = { p: Product; attn: string[] };
+type Row = { p: Product; attn: string[]; pend: string[] };
 const hasManyFinishes = (items: Row[]) => new Set(items.map((x) => x.p.finish)).size > 1;
 
 export function StatusPill({ s }: { s: string }) {
@@ -943,6 +978,8 @@ function ProductPanel({
           on Products and the catalogue. Add a photo here to give this size its own.
         </p>
       )}
+
+      <CompletePurchase key={p.id} p={p} siblings={siblings} ref_={ref_} canEdit={canEdit} />
 
       <section className="grid gap-2">
         <div className="flex items-center justify-between gap-2">

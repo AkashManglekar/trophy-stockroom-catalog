@@ -435,6 +435,22 @@ export function attentionReasons(
   return out;
 }
 
+/**
+ * Purchase details still missing on a product that is already live (quick add): who it was bought
+ * from and at what cost. Empty when complete. Services carry no purchase details.
+ */
+export function pendingDetails(
+  p: Pick<Product, "unit_cost" | "preferred_vendor_id" | "status" | "div" | "type">,
+  ref: RefData,
+): string[] {
+  if (p.status === "Discontinued" || p.status === "Archived") return [];
+  if (ref.types.find((x) => x.div === p.div && x.code === p.type)?.is_service) return [];
+  const out: string[] = [];
+  if (!p.preferred_vendor_id) out.push("vendor");
+  if (p.unit_cost == null) out.push("cost");
+  return out;
+}
+
 /** The product code shared by every size of a design (falls back to the SKU). */
 export function designCode(p: Pick<Product, "code" | "family_id">, families: Family[]): string {
   return families.find((f) => f.id === p.family_id)?.code ?? p.code;

@@ -50,6 +50,8 @@ export type PlanCtx = {
   /** Each vendor's latest price per product: a product is priced on the lowest. */
   sources?: ProductSource[] | undefined;
   vendors?: Vendor[] | undefined;
+  /** Quick add: new products may go live without a cost (the selling price is typed instead). */
+  allowNoCost?: boolean | undefined;
 };
 
 export function findMatch(
@@ -148,7 +150,7 @@ export function planDraft(d: Draft, ctx: PlanCtx): Record<string, LinePlan> {
     const c = l.cls;
     const div = ref.divisions.find((x) => x.code === c.div);
     const type = ref.types.find((x) => x.div === c.div && x.code === c.type);
-    if (cost == null) P.errors.push("unit cost");
+    if (cost == null && !ctx.allowNoCost) P.errors.push("unit cost");
     if (!div) P.errors.push("division");
     if (!type) P.errors.push("type");
     if (!c.mat) P.errors.push("material");

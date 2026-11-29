@@ -1453,6 +1453,16 @@ export type Database = {
       can_edit: { Args: never; Returns: boolean }
       can_publish: { Args: never; Returns: boolean }
       clear_samples: { Args: never; Returns: string[] }
+      complete_purchase_details: {
+        Args: {
+          p_cost: number
+          p_date: string | null
+          p_product: string
+          p_vendor: string
+          p_vendor_code: string | null
+        }
+        Returns: Json
+      }
       delete_bill: { Args: { p_receipt: string }; Returns: string[] }
       delete_product: { Args: { p_product: string }; Returns: string[] }
       delete_vendor: { Args: { p_vendor: string }; Returns: string }

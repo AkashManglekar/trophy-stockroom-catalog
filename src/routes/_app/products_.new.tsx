@@ -43,8 +43,11 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/products_/new")({
   head: () => ({ meta: [{ title: "Add product · Sportagon Stockroom" }] }),
-  validateSearch: (s: Record<string, unknown>): { family?: string | undefined } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { family?: string | undefined; quick?: boolean | undefined } => ({
     family: typeof s["family"] === "string" ? s["family"] : undefined,
+    quick: s["quick"] === true || s["quick"] === "1" || s["quick"] === 1 ? true : undefined,
   }),
   component: AddProductPage,
 });
@@ -114,8 +117,12 @@ function AddProductPage() {
   const [rows, setRows] = useState<Row[]>([blankRow()]);
   const [defCost, setDefCost] = useState("");
   // ---- source & details ----
-  /** bill = bought on a vendor bill (GST, what you owe, cost, vendor); stock = no bill. */
-  const [how, setHow] = useState<"bill" | "stock">("bill");
+  /**
+   * bill = bought on a vendor bill (GST, what you owe, cost, vendor); stock = no bill;
+   * quick = go live now with stock and selling price — vendor, cost and purchase date later.
+   */
+  const [how, setHow] = useState<"bill" | "stock" | "quick">(search.quick ? "quick" : "bill");
+  const quick = how === "quick";
   const [toZoho, setToZoho] = useState(true);
   const zoho = useQuery({ queryKey: ["zoho-status"], queryFn: () => zohoSyncStatus() });
   const [vendorId, setVendorId] = useState("");
@@ -149,9 +156,10 @@ function AddProductPage() {
             counters: counters.data ?? {},
             sources: sources.data ?? [],
             vendors: vendors.data ?? [],
+            allowNoCost: how === "quick",
           }
         : null,
-    [r, products.data, fams, vcodes.data, counters.data, sources.data, vendors.data],
+    [r, products.data, fams, vcodes.data, counters.data, sources.data, vendors.data, how],
   );
 
   // The form is turned into a "new items" receipt, planned and saved exactly like Receive does —
@@ -171,7 +179,7 @@ function AddProductPage() {
           desc: "",
           billed: row.qty.trim() === "" ? "0" : row.qty,
           received: "",
-          cost: row.cost.trim() || defCost,
+          cost: quick ? "" : row.cost.trim() || defCost,
           location,
           gst,
           mode: "new",
@@ -192,6 +200,7 @@ function AddProductPage() {
     };
   }, [
     how,
+    quick,
     rows,
     vendorId,
     refNo,
@@ -234,7 +243,16 @@ function AddProductPage() {
 
   const upd = (id: string, patch: Partial<Row>) =>
     setRows((rs) => rs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-  const errorsOf = (id: string) => (plans[id] as LinePlan | undefined)?.errors ?? [];
+  // Quick add: no cost yet, so the selling price (MRP) has to be typed instead.
+  const errorsOf = (id: string) => {
+    const e = (plans[id] as LinePlan | undefined)?.errors ?? [];
+    if (!quick) return e;
+    const row = rows.find((x) => x.id === id);
+    return [
+      ...e.filter((x) => x !== "unit cost"),
+      ...((num(row?.mrp ?? "") ?? 0) > 0 ? [] : ["selling price (MRP)"]),
+    ];
+  };
   const allErr = rows.flatMap((x) => errorsOf(x.id));
   const headErr =
     !d || !t
@@ -332,7 +350,7 @@ function AddProductPage() {
           vendor_id: vendorId || null,
           bill_no: refNo.trim() || null,
           bill_date: date,
-          notes: "Added from Products",
+          notes: quick ? "Quick add — purchase details pending" : "Added from Products",
           ...(c2
             ? {
                 bill_total: c2.goods,
@@ -368,6 +386,10 @@ function AddProductPage() {
           ...(award ? { award_class: award } : {}),
           ...(custom ? { customisable: true } : {}),
           ...(gst !== "" ? { gst_manual: true } : {}),
+          // No vendor yet: keep the vendor's code on the product so it can be found and matched later.
+          ...(!vendorId && row.vitem.trim()
+            ? { alias_codes: [...new Set([...(p.alias_codes ?? []), row.vitem.trim()])] }
+            : {}),
         };
         if (mrp != null && mrp > 0) {
           const pr = priceFor({ ...p, price_mode: "mrp", price_value: mrp }, r!);
@@ -393,9 +415,13 @@ function AddProductPage() {
       await inv("products", "families", "vendor_codes", "receipts", "counters");
       toast.success(
         `${res.created.length} product${res.created.length === 1 ? "" : "s"} added` +
-          (how === "bill" ? ` — bill ${refNo.trim()} recorded` : ""),
+          (how === "bill"
+            ? ` — bill ${refNo.trim()} recorded`
+            : quick
+              ? " — live now, vendor & cost pending"
+              : ""),
       );
-      if (toZoho && zoho.data?.configured) {
+      if (toZoho && !quick && zoho.data?.configured) {
         try {
           const z = await createZohoItems({
             data: { productIds: res.created.map((c) => c.product_id) },
@@ -420,8 +446,12 @@ function AddProductPage() {
     return (
       <>
         <PageHead
-          title="Product added"
-          lede="Add photos now so staff and customers can recognise it."
+          title={quick ? "Product is live" : "Product added"}
+          lede={
+            quick
+              ? "Add a photo now — one photo covers every size of the design. It shows on the catalogue straight away; the team adds vendor and cost later (Products → Status: Details pending)."
+              : "Add photos now so staff and customers can recognise it."
+          }
         />
         <Card className="border-success">
           <CardTitle>
@@ -502,7 +532,7 @@ function AddProductPage() {
     <>
       <PageHead
         title="Add product"
-        lede="Create a product directly with everything it needs — design, sizes, cost, GST, vendor and bill. Codes, names and prices are worked out the same way as on Receive."
+        lede="Create a product directly — quick add to go live now, or with its bill and cost. Codes and names are worked out the same way as on Receive."
         right={
           <Link
             to="/products"
@@ -512,6 +542,45 @@ function AddProductPage() {
           </Link>
         }
       />
+
+      <Card>
+        <CardTitle>How are you adding it?</CardTitle>
+        <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="How it came in">
+          {(
+            [
+              [
+                "quick",
+                "Quick add — go live now",
+                "Photo, stock and selling price. Vendor, cost and purchase date can be added later.",
+              ],
+              [
+                "bill",
+                "Bought on a vendor bill",
+                "GST input, what you owe, the vendor's price — exports to Zoho like any bill.",
+              ],
+              [
+                "stock",
+                "Already in stock — no bill",
+                "Opening count or samples, with a known cost. Vendor optional.",
+              ],
+            ] as const
+          ).map(([k, label, hint]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={how === k}
+              onClick={() => setHow(k)}
+              className={cn(
+                "grid gap-0.5 rounded-xl border p-3 text-left text-sm hover:bg-muted/60",
+                how === k && "border-primary bg-primary/5 ring-1 ring-primary",
+              )}
+            >
+              <b className={cn(how === k && "text-primary")}>{label}</b>
+              <span className="text-xs text-muted-foreground">{hint}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
 
       <Card>
         <CardTitle>1 · What is it?</CardTitle>
@@ -664,21 +733,26 @@ function AddProductPage() {
       </Card>
 
       <Card>
-        <CardTitle>2 · Sizes, colours, stock and cost</CardTitle>
+        <CardTitle>2 · Sizes, colours, stock and {quick ? "price" : "cost"}</CardTitle>
         {!d || !t ? (
           <p className="text-sm text-muted-foreground">Pick the design first.</p>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-[180px_1fr] sm:items-end">
-              <Field label="Unit cost ₹ (all rows)" hint="Each row can override it">
-                <TextInput
-                  inputMode="decimal"
-                  value={defCost}
-                  onChange={(e) => setDefCost(e.target.value)}
-                />
-              </Field>
+            <div className={cn("grid gap-3 sm:items-end", !quick && "sm:grid-cols-[180px_1fr]")}>
+              {!quick && (
+                <Field label="Unit cost ₹ (all rows)" hint="Each row can override it">
+                  <TextInput
+                    inputMode="decimal"
+                    value={defCost}
+                    onChange={(e) => setDefCost(e.target.value)}
+                  />
+                </Field>
+              )}
               <p className="text-sm text-muted-foreground">
-                One row per size / colour. Stock can be 0 to list a product before it arrives.
+                One row per size / colour.{" "}
+                {quick
+                  ? "Type the selling price as it goes on the tag (incl. GST) — it stays fixed when the cost is added later."
+                  : "Stock can be 0 to list a product before it arrives."}
                 {unit !== "none" && unit !== "size" ? ` Sizes in ${unit}.` : ""}
               </p>
             </div>
@@ -686,7 +760,7 @@ function AddProductPage() {
               {rows.map((row, i) => {
                 const P = plans[row.id] as LinePlan | undefined;
                 const pv = P?.preview;
-                const errs = P?.errors ?? [];
+                const errs = errorsOf(row.id);
                 return (
                   <div
                     key={row.id}
@@ -695,7 +769,14 @@ function AddProductPage() {
                       errs.length ? "border-l-warning" : "border-l-success",
                     )}
                   >
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-[110px_130px_80px_100px_110px_1fr_36px] sm:items-end">
+                    <div
+                      className={cn(
+                        "grid grid-cols-2 gap-2 sm:items-end",
+                        quick
+                          ? "sm:grid-cols-[110px_130px_80px_150px_1fr_36px]"
+                          : "sm:grid-cols-[110px_130px_80px_100px_110px_1fr_36px]",
+                      )}
+                    >
                       {unit === "none" ? (
                         <span className="hidden sm:block" />
                       ) : (
@@ -748,23 +829,31 @@ function AddProductPage() {
                           }
                         />
                       </Field>
-                      <Field label="Cost ₹">
+                      {!quick && (
+                        <Field label="Cost ₹">
+                          <TextInput
+                            inputMode="decimal"
+                            placeholder={defCost || ""}
+                            value={row.cost}
+                            onChange={(e) => upd(row.id, { cost: e.target.value })}
+                          />
+                        </Field>
+                      )}
+                      <Field label={quick ? "Selling price (MRP) ₹" : "MRP ₹ (optional)"}>
                         <TextInput
                           inputMode="decimal"
-                          placeholder={defCost || ""}
-                          value={row.cost}
-                          onChange={(e) => upd(row.id, { cost: e.target.value })}
-                        />
-                      </Field>
-                      <Field label="MRP ₹ (optional)">
-                        <TextInput
-                          inputMode="decimal"
-                          placeholder={pv?.price.mrp != null ? String(pv.price.mrp) : "auto"}
+                          placeholder={
+                            quick
+                              ? "incl. GST"
+                              : pv?.price.mrp != null
+                                ? String(pv.price.mrp)
+                                : "auto"
+                          }
                           value={row.mrp}
                           onChange={(e) => upd(row.id, { mrp: e.target.value })}
                         />
                       </Field>
-                      <Field label="Vendor's code (optional)">
+                      <Field label={quick ? "Vendor's code" : "Vendor's code (optional)"}>
                         <TextInput
                           value={row.vitem}
                           onChange={(e) => upd(row.id, { vitem: e.target.value })}
@@ -790,20 +879,21 @@ function AddProductPage() {
                             MRP {inr(num(row.mrp) ?? pv.price.mrp)}
                             {num(row.mrp) != null ? " (held)" : ""}
                           </Pill>
-                          {num(row.mrp) == null && (
+                          {quick && <Pill tone="warn">vendor &amp; cost pending</Pill>}
+                          {num(row.mrp) == null && !quick && (
                             <span>
                               landed {inr(pv.price.landed)} · {pv.price.rule} ·{" "}
                               {pct(pv.price.margin)} margin · GST {pv.price.gst}%
                             </span>
                           )}
                         </>
-                      ) : (
+                      ) : null}
+                      {(!pv || quick) &&
                         errs.map((e) => (
                           <Pill key={e} tone="warn">
                             {e}
                           </Pill>
-                        ))
-                      )}
+                        ))}
                     </div>
                   </div>
                 );
@@ -841,68 +931,42 @@ function AddProductPage() {
       </Card>
 
       <Card>
-        <CardTitle>3 · Where it came from, GST &amp; details</CardTitle>
-        <div
-          className="inline-flex w-fit flex-wrap gap-1 rounded-full border bg-muted p-1"
-          role="group"
-          aria-label="How it came in"
-        >
-          {(
-            [
-              ["bill", "Bought on a vendor bill"],
-              ["stock", "Already in stock — no bill"],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={how === k}
-              onClick={() => setHow(k)}
-              className={cn(
-                "rounded-full px-4 py-2 text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground",
-                how === k && "bg-card text-primary shadow-sm",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {how === "bill"
-            ? "Recorded as the vendor's bill: GST input, what you owe (Bills), the vendor's price for this product and its preferred vendor — and it exports to Zoho like any bill."
-            : "For stock you already had (opening count, samples). Cost and GST set the price; the vendor, if given, becomes its preferred vendor."}
-        </p>
+        <CardTitle>3 · {quick ? "GST & details" : "Where it came from, GST & details"}</CardTitle>
         <div className="grid gap-3 sm:grid-cols-4">
-          <Field
-            label={how === "bill" ? "Vendor" : "Vendor (optional)"}
-            hint={
-              how === "bill" && supply
-                ? SUPPLY_LABEL[supply]
-                : how === "bill"
-                  ? "Their state decides IGST or CGST + SGST"
-                  : "Becomes its preferred vendor"
-            }
-          >
-            <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-              <option value="">{how === "bill" ? "Select vendor…" : "No vendor"}</option>
-              {(vendors.data ?? [])
-                .filter((v) => v.status !== "Archived")
-                .map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.display_name}
-                  </option>
-                ))}
-            </Select>
-          </Field>
-          <Field
-            label={how === "bill" ? "Bill / invoice no." : "Reference (optional)"}
-            hint={how === "bill" ? "As printed on the bill" : "Count sheet, challan no.…"}
-          >
-            <TextInput value={refNo} onChange={(e) => setRefNo(e.target.value)} />
-          </Field>
-          <Field label={how === "bill" ? "Bill date" : "Date"}>
-            <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
+          {!quick && (
+            <>
+              <Field
+                label={how === "bill" ? "Vendor" : "Vendor (optional)"}
+                hint={
+                  how === "bill" && supply
+                    ? SUPPLY_LABEL[supply]
+                    : how === "bill"
+                      ? "Their state decides IGST or CGST + SGST"
+                      : "Becomes its preferred vendor"
+                }
+              >
+                <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+                  <option value="">{how === "bill" ? "Select vendor…" : "No vendor"}</option>
+                  {(vendors.data ?? [])
+                    .filter((v) => v.status !== "Archived")
+                    .map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.display_name}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+              <Field
+                label={how === "bill" ? "Bill / invoice no." : "Reference (optional)"}
+                hint={how === "bill" ? "As printed on the bill" : "Count sheet, challan no.…"}
+              >
+                <TextInput value={refNo} onChange={(e) => setRefNo(e.target.value)} />
+              </Field>
+              <Field label={how === "bill" ? "Bill date" : "Date"}>
+                <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              </Field>
+            </>
+          )}
           <Field
             label="GST %"
             hint={`${how === "bill" ? "On the bill and when selling" : "Selling GST"} · HSN ${typ?.hsn || "—"}${gst === "" && typ?.gst != null ? ` · type's usual ${typ.gst}%` : ""}`}
@@ -979,23 +1043,33 @@ function AddProductPage() {
             </span>
           </div>
         )}
-        <label
-          className={cn(
-            "flex w-fit items-center gap-2 text-sm",
-            !zoho.data?.configured && "opacity-60",
-          )}
-        >
-          <input
-            type="checkbox"
-            checked={toZoho && !!zoho.data?.configured}
-            disabled={!zoho.data?.configured}
-            onChange={(e) => setToZoho(e.target.checked)}
-          />
-          Create the items in Zoho Books now (SKU, selling &amp; purchase rate, HSN, GST)
-          {!zoho.data?.configured && (
-            <span className="text-xs text-muted-foreground">— connect Zoho on the Sales page</span>
-          )}
-        </label>
+        {quick ? (
+          <p className="text-sm text-muted-foreground">
+            Tagged <b>details pending</b> until someone adds the vendor, cost and purchase date on
+            the product page.
+            {zoho.data?.configured ? " It's created in Zoho Books then, with the real cost." : ""}
+          </p>
+        ) : (
+          <label
+            className={cn(
+              "flex w-fit items-center gap-2 text-sm",
+              !zoho.data?.configured && "opacity-60",
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={toZoho && !!zoho.data?.configured}
+              disabled={!zoho.data?.configured}
+              onChange={(e) => setToZoho(e.target.checked)}
+            />
+            Create the items in Zoho Books now (SKU, selling &amp; purchase rate, HSN, GST)
+            {!zoho.data?.configured && (
+              <span className="text-xs text-muted-foreground">
+                — connect Zoho on the Sales page
+              </span>
+            )}
+          </label>
+        )}
         <p className="text-xs text-muted-foreground">
           Several different products on one bill, or shipping charges? Use{" "}
           <Link to="/receive" className="font-semibold text-primary">
@@ -1008,8 +1082,8 @@ function AddProductPage() {
       <div className="panel sticky bottom-20 z-10 flex flex-wrap items-center justify-between gap-3 p-3 lg:bottom-3">
         <span className="text-xs text-muted-foreground">
           <b className="block text-base tabular-nums text-foreground">
-            {rows.length} product{rows.length === 1 ? "" : "s"} · {units} in stock · {inr(value)} at
-            cost
+            {rows.length} product{rows.length === 1 ? "" : "s"} · {units} in stock
+            {quick ? " · goes live now" : ` · ${inr(value)} at cost`}
           </b>
           {headErr ||
             (allErr.length
@@ -1021,7 +1095,9 @@ function AddProductPage() {
           disabled={busy || !!headErr || allErr.length > 0}
           onClick={save}
         >
-          {busy ? "Adding…" : `Add ${rows.length === 1 ? "product" : `${rows.length} products`}`}
+          {busy
+            ? "Adding…"
+            : `${quick ? "Go live with" : "Add"} ${rows.length === 1 ? "product" : `${rows.length} products`}`}
         </Button>
       </div>
     </>

@@ -12,6 +12,7 @@ import {
   useReviews,
   useSales,
   useVendors,
+  pendingDetails,
 } from "@/lib/data";
 import { billMoney, vendorBusiness } from "@/lib/finance";
 import { Card, CardTitle, Code, Empty, PageHead } from "@/components/kit";
@@ -212,6 +213,7 @@ function Dashboard() {
   ]);
 
   const toOrder = useOrderNextCount(activeProducts, ref.data);
+  const pending = activeProducts.filter((p) => pendingDetails(p, ref.data!).length > 0);
   if (!ref.data || products.isLoading) return <Empty>Loading…</Empty>;
   const ch = pctChange(d.sThis, d.sPrev);
   const fam = families.data ?? [];
@@ -232,6 +234,23 @@ function Dashboard() {
           </Link>
           .
         </p>
+      )}
+      {pending.length > 0 && (
+        <Link
+          to="/products"
+          search={{ status: "PENDING" }}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-dashed border-warning bg-warning/10 px-4 py-3 text-sm hover:bg-warning/20"
+        >
+          <span>
+            <b>
+              {pending.length} {pending.length === 1 ? "size is" : "sizes are"} live with details
+              pending
+            </b>{" "}
+            — vendor, cost and purchase date still to add (
+            {pending.reduce((a, p) => a + p.stock, 0)} units not in stock value or margin yet).
+          </span>
+          <span className="font-semibold text-primary">Complete details →</span>
+        </Link>
       )}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Kpi

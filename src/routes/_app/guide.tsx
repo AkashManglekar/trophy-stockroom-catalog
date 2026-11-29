@@ -145,6 +145,30 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
     ),
   },
   {
+    id: "quickadd",
+    title: "Go live now, add vendor & cost later",
+    body: (
+      <Ul>
+        <li>
+          Products → <b>Quick add</b> (or Add product → <b>Quick add — go live now</b>): design,
+          then one row per size / colour with stock, the <b>selling price (MRP)</b> and the vendor's
+          code. No cost or vendor needed. Add one photo after saving — every size uses it. It's on
+          the catalogue straight away.
+        </li>
+        <li>
+          Until the vendor and cost are added, the product is tagged <b>details pending</b>: a
+          dashed amber outline on Products, a banner on the Dashboard, and Products → Status →{" "}
+          <b>Details pending</b> lists them all.
+        </li>
+        <li>
+          To finish: open the product → <b>Add purchase details</b> → vendor, purchase date, and the
+          cost of each pending size. Stock isn't added again, the selling price stays fixed, the
+          vendor shows under Sourcing, and the item is created in Zoho Books with the real cost.
+        </li>
+      </Ul>
+    ),
+  },
+  {
     id: "addproduct",
     title: "Add a product without a bill",
     body: (

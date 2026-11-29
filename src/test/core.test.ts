@@ -10,6 +10,9 @@ import {
   stripTax,
 } from "@/lib/naming";
 import { gstinAutofill, vendorIssues } from "@/lib/gst";
+import { type Draft } from "@/lib/draft";
+import { planDraft } from "@/lib/receive-plan";
+import { pendingDetails } from "@/lib/data";
 
 const TR: Division = {
   code: "TR",
@@ -341,5 +344,76 @@ describe("bill total cross-check", () => {
   it("reports a real gap against the nearer total", () => {
     expect(totalCheck(17930, 16600, 17430)).toEqual({ ok: false, diff: 500, basis: "incl. GST" });
     expect(totalCheck(16100, 16600, 17430)).toEqual({ ok: false, diff: -500, basis: "before GST" });
+  });
+});
+
+describe("quick add — live now, vendor and cost later", () => {
+  const draft = (cost: string): Draft => ({
+    ...newDraft(),
+    type: "opening",
+    lines: [
+      newLine({
+        billed: "5",
+        received: "",
+        cost,
+        mode: "new",
+        cls: {
+          div: "TR",
+          type: "CUP",
+          mat: "MT",
+          sport: "CRK",
+          size: "12",
+          finish: "GD",
+          family: "new",
+          designName: "Titan Cup",
+          description: "",
+          internal: "",
+        },
+      }),
+    ],
+  });
+  const ctx = { ref, products: [], families: [], vendorCodes: [], counters: {} };
+
+  it("needs a cost normally, but not in quick add", () => {
+    const d = draft("");
+    const normal = planDraft(d, ctx)[d.lines[0]!.id]!;
+    expect(normal.errors).toContain("unit cost");
+    const quick = planDraft(d, { ...ctx, allowNoCost: true })[d.lines[0]!.id]!;
+    expect(quick.errors).toEqual([]);
+    expect(quick.preview?.code).toMatch(/^TC-\d+/);
+    expect(quick.preview?.price.mrp).toBeNull();
+  });
+
+  it("tags a product as details pending until vendor and cost are in", () => {
+    const base = { status: "Active", div: "TR", type: "CUP" };
+    expect(pendingDetails({ ...base, unit_cost: null, preferred_vendor_id: null }, ref)).toEqual([
+      "vendor",
+      "cost",
+    ]);
+    expect(pendingDetails({ ...base, unit_cost: 400, preferred_vendor_id: null }, ref)).toEqual([
+      "vendor",
+    ]);
+    expect(pendingDetails({ ...base, unit_cost: 400, preferred_vendor_id: "v1" }, ref)).toEqual([]);
+    expect(
+      pendingDetails(
+        { ...base, status: "Archived", unit_cost: null, preferred_vendor_id: null },
+        ref,
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps a fixed selling price when there is no cost", () => {
+    const r = computePrice({
+      unitCost: null,
+      division: TR,
+      type: CUP,
+      settings: S,
+      mode: "mrp",
+      value: 999,
+      gstRate: 18,
+    });
+    expect(r.mrp).toBe(999);
+    expect(r.selling).toBeCloseTo(846.61, 1);
+    expect(r.landed).toBeNull();
   });
 });
