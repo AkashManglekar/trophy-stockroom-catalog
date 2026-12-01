@@ -453,16 +453,33 @@ export function attentionReasons(
 }
 
 /**
- * Purchase details still missing on a product that is already live (quick add): who it was bought
- * from and at what cost. Empty when complete. Services carry no purchase details.
+ * Details still missing on a product that is already live (quick add / photo listing): its name,
+ * size, selling price, who it was bought from and at what cost. Empty when complete. "Contact for
+ * price" products aren't missing a price. Services carry no purchase details.
  */
 export function pendingDetails(
-  p: Pick<Product, "unit_cost" | "preferred_vendor_id" | "status" | "div" | "type">,
+  p: Pick<
+    Product,
+    | "unit_cost"
+    | "preferred_vendor_id"
+    | "status"
+    | "div"
+    | "type"
+    | "mrp"
+    | "price_on_request"
+    | "size"
+    | "family_id"
+  >,
   ref: RefData,
+  fams: Pick<Family, "id" | "name_pending">[] = [],
 ): string[] {
   if (p.status === "Discontinued" || p.status === "Archived") return [];
-  if (ref.types.find((x) => x.div === p.div && x.code === p.type)?.is_service) return [];
+  const t = ref.types.find((x) => x.div === p.div && x.code === p.type);
+  if (t?.is_service) return [];
   const out: string[] = [];
+  if (fams.find((f) => f.id === p.family_id)?.name_pending) out.push("name");
+  if (t && t.size_unit !== "none" && (!p.size || /^0+$/.test(p.size))) out.push("size");
+  if (!p.price_on_request && !(Number(p.mrp) > 0)) out.push("price");
   if (!p.preferred_vendor_id) out.push("vendor");
   if (p.unit_cost == null) out.push("cost");
   return out;

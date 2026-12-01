@@ -61,6 +61,8 @@ export function CatalogueError() {
 }
 
 const inr = (n: number) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+/** A price, or "Contact for price" for customised / not-yet-priced items. */
+const priceText = (n: number | null) => (n == null ? "Contact for price" : inr(n));
 
 /** The public trophy catalogue page body (used on catalogue.sportagon.in and /catalogue). */
 export function CatalogueView({ data }: { data: CatalogueData }) {
@@ -341,7 +343,13 @@ function ItemCard({
             {it.code}
           </span>
           <span className="whitespace-nowrap text-base font-extrabold tabular-nums sm:text-lg">
-            {inr(priceOf(it, size))}
+            {priceOf(it, size) == null ? (
+              <span className="text-sm font-bold text-primary sm:text-[15px]">
+                Contact for price
+              </span>
+            ) : (
+              priceText(priceOf(it, size))
+            )}
           </span>
         </div>
         <div className="grid min-w-0 gap-0.5">
@@ -372,7 +380,11 @@ function ItemCard({
             )}
           >
             <Plus className="size-3.5" />
-            {inCart ? `${inCart} in quote · add` : "Add to quote"}
+            {inCart
+              ? `${inCart} in quote · add`
+              : v.price == null
+                ? "Ask for a price"
+                : "Add to quote"}
           </button>
         )}
       </div>
@@ -380,7 +392,8 @@ function ItemCard({
   );
 }
 
-const priceOf = (it: CatalogueItem, i: number) => it.variants[i]?.price ?? it.price;
+const priceOf = (it: CatalogueItem, i: number): number | null =>
+  it.variants[i] ? it.variants[i].price : it.price;
 /** Hide descriptions that only repeat the type ("Medal") or a size/colour. */
 const usefulDescription = (it: CatalogueItem) => {
   const d = it.description.trim().toLowerCase();
@@ -643,7 +656,9 @@ function Lightbox({
             dark
           />
         </span>
-        <span className="whitespace-nowrap text-lg font-extrabold">{inr(priceOf(item, size))}</span>
+        <span className="whitespace-nowrap text-lg font-extrabold">
+          {priceText(priceOf(item, size))}
+        </span>
       </div>
     </div>
   );

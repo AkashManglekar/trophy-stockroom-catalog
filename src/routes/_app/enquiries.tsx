@@ -157,7 +157,8 @@ function EnquiryPanel({ q, onClose }: { q: QuoteRequest; onClose: () => void }) 
     `Hi ${q.name}, thank you for your enquiry (${q.ref}) with Sportagon.`,
     ...items.map(
       (i) =>
-        `• ${i.code} ${i.name}${i.size ? ` (${i.size})` : ""} × ${i.qty} @ ${inr(i.price)} = ${inr(i.qty * i.price)}`,
+        `• ${i.code} ${i.name}${i.size ? ` (${i.size})` : ""} × ${i.qty}` +
+        (i.price == null ? " — price on request" : ` @ ${inr(i.price)} = ${inr(i.qty * i.price)}`),
     ),
     `Total (list price): ${inr(Number(q.est_total ?? 0))}`,
   ].join("\n");
@@ -251,7 +252,15 @@ function EnquiryPanel({ q, onClose }: { q: QuoteRequest; onClose: () => void }) 
               {i.size ? ` · ${i.size}` : ""}
             </span>
             <span className="tabular-nums">
-              {i.qty} × {inr(i.price)} = <b>{inr(i.qty * i.price)}</b>
+              {i.price == null ? (
+                <>
+                  {i.qty} × <b>contact for price</b>
+                </>
+              ) : (
+                <>
+                  {i.qty} × {inr(i.price)} = <b>{inr(i.qty * i.price)}</b>
+                </>
+              )}
             </span>
           </div>
         ))}

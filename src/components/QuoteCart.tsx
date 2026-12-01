@@ -8,7 +8,8 @@ export type CartLine = {
   code: string;
   name: string;
   size: string;
-  price: number;
+  /** null = contact for price. */
+  price: number | null;
   qty: number;
 };
 
@@ -46,7 +47,7 @@ export function useQuoteCart() {
   return {
     lines,
     count: lines.reduce((a, l) => a + l.qty, 0),
-    total: lines.reduce((a, l) => a + l.qty * l.price, 0),
+    total: lines.reduce((a, l) => a + l.qty * (l.price ?? 0), 0),
     add(l: Omit<CartLine, "qty">, qty = 1) {
       const cur = read();
       const hit = cur.find((x) => x.sku === l.sku);
@@ -239,14 +240,25 @@ export function QuoteCart({ phoneE164 }: { phoneE164: string }) {
                           </button>
                         </div>
                         <span className="text-sm tabular-nums">
-                          {inr(l.price)} × {l.qty} = <b>{inr(l.price * l.qty)}</b>
+                          {l.price == null ? (
+                            <>
+                              {l.qty} × <b>contact for price</b>
+                            </>
+                          ) : (
+                            <>
+                              {inr(l.price)} × {l.qty} = <b>{inr(l.price * l.qty)}</b>
+                            </>
+                          )}
                         </span>
                       </div>
                     </li>
                   ))}
                 </ul>
                 <div className="flex justify-between border-t pt-2 text-sm">
-                  <span>Estimate (list price)</span>
+                  <span>
+                    Estimate (list price)
+                    {cart.lines.some((l) => l.price == null) ? " + items on request" : ""}
+                  </span>
                   <b className="tabular-nums">{inr(cart.total)}</b>
                 </div>
                 <p className="-mt-2 text-xs text-muted-foreground">

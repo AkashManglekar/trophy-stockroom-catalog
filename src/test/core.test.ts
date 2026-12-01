@@ -385,7 +385,15 @@ describe("quick add — live now, vendor and cost later", () => {
   });
 
   it("tags a product as details pending until vendor and cost are in", () => {
-    const base = { status: "Active", div: "TR", type: "CUP" };
+    const base = {
+      status: "Active",
+      div: "TR",
+      type: "CUP",
+      mrp: 999,
+      price_on_request: false,
+      size: "012",
+      family_id: "f1",
+    };
     expect(pendingDetails({ ...base, unit_cost: null, preferred_vendor_id: null }, ref)).toEqual([
       "vendor",
       "cost",
@@ -400,6 +408,24 @@ describe("quick add — live now, vendor and cost later", () => {
         ref,
       ),
     ).toEqual([]);
+  });
+
+  it("flags name, size and price on photo-only listings; contact-for-price isn't missing a price", () => {
+    const p = {
+      status: "Active",
+      div: "TR",
+      type: "CUP",
+      mrp: null,
+      price_on_request: false,
+      size: "000",
+      family_id: "f1",
+      unit_cost: null,
+      preferred_vendor_id: null,
+    };
+    const fams = [{ id: "f1", name_pending: true }];
+    expect(pendingDetails(p, ref, fams)).toEqual(["name", "size", "price", "vendor", "cost"]);
+    expect(pendingDetails({ ...p, price_on_request: true }, ref, fams)).not.toContain("price");
+    expect(pendingDetails({ ...p, size: "012", mrp: 999 }, ref, [])).toEqual(["vendor", "cost"]);
   });
 
   it("keeps a fixed selling price when there is no cost", () => {

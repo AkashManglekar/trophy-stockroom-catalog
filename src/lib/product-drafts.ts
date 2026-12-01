@@ -12,6 +12,8 @@ export type AddRow = {
   cost: string;
   mrp: string;
   vitem: string;
+  /** Photo listings: this product's own design name (blank = "<Type> <code>" until named). */
+  name?: string | undefined;
   /** The vendor's code matches an existing product and someone confirmed it's a different one. */
   dupOk?: boolean | undefined;
 };
@@ -28,7 +30,9 @@ export type FormPhoto = {
 
 /** Everything on the Add product form, as saved in a draft. */
 export type AddForm = {
-  how: "bill" | "stock" | "quick";
+  how: "bill" | "stock" | "quick" | "photos";
+  /** Catalogue shows "Contact for price" (customised items). */
+  por?: boolean | undefined;
   famId: string;
   div: string;
   type: string;

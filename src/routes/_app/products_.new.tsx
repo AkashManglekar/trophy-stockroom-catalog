@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, ImagePlus, Plus, Save, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { AWARD_CLASSES, inr, num, pct, today, type Product } from "@/lib/domain";
@@ -58,7 +58,13 @@ export const Route = createFileRoute("/_app/products_/new")({
   head: () => ({ meta: [{ title: "Add product · Sportagon Stockroom" }] }),
   validateSearch: (
     s: Record<string, unknown>,
-  ): { family?: string | undefined; quick?: boolean | undefined; draft?: string | undefined } => ({
+  ): {
+    family?: string | undefined;
+    quick?: boolean | undefined;
+    photos?: boolean | undefined;
+    draft?: string | undefined;
+  } => ({
+    photos: s["photos"] === true || s["photos"] === "1" || s["photos"] === 1 ? true : undefined,
     family: typeof s["family"] === "string" ? s["family"] : undefined,
     draft: typeof s["draft"] === "string" ? s["draft"] : undefined,
     quick: s["quick"] === true || s["quick"] === "1" || s["quick"] === 1 ? true : undefined,
@@ -127,8 +133,14 @@ function AddProductPage() {
    * bill = bought on a vendor bill (GST, what you owe, cost, vendor); stock = no bill;
    * quick = go live now with stock and selling price — vendor, cost and purchase date later.
    */
-  const [how, setHow] = useState<"bill" | "stock" | "quick">(search.quick ? "quick" : "bill");
+  const [how, setHow] = useState<"bill" | "stock" | "quick" | "photos">(
+    search.photos ? "photos" : search.quick ? "quick" : "bill",
+  );
   const quick = how === "quick";
+  /** Photos only: each photo becomes its own product; everything else can come later. */
+  const photosMode = how === "photos";
+  /** Catalogue shows "Contact for price" (customised items). */
+  const [por, setPor] = useState(false);
   const [toZoho, setToZoho] = useState(true);
   const zoho = useQuery({ queryKey: ["zoho-status"], queryFn: () => zohoSyncStatus() });
   const [vendorId, setVendorId] = useState("");
@@ -169,7 +181,8 @@ function AddProductPage() {
             counters: counters.data ?? {},
             sources: sources.data ?? [],
             vendors: vendors.data ?? [],
-            allowNoCost: how === "quick",
+            allowNoCost: how === "quick" || how === "photos",
+            allowNoSize: how === "photos",
           }
         : null,
     [r, products.data, fams, vcodes.data, counters.data, sources.data, vendors.data, how],
@@ -186,34 +199,60 @@ function AddProductPage() {
       billNo: refNo,
       billDate: date,
       lines: rows.map((row, i) =>
-        newLine({
-          id: row.id,
-          vitem: row.vitem,
-          desc: "",
-          billed: row.qty.trim() === "" ? "0" : row.qty,
-          received: "",
-          cost: quick ? "" : row.cost.trim() || defCost,
-          location,
-          gst,
-          mode: "new",
-          cls: {
-            div: d,
-            type: t,
-            mat: fam?.mat ?? mat,
-            sport: fam?.sport ?? sport,
-            size: unit === "none" ? "" : row.size,
-            finish: typ?.is_service ? "NA" : row.finish,
-            family: fam ? `f:${fam.id}` : i === 0 || !first ? "new" : `l:${first}`,
-            designName: fam ? (fam.design_name ?? designName) : designName,
-            description,
-            internal: internal ? "1" : "",
-          },
-        }),
+        photosMode
+          ? newLine({
+              id: row.id,
+              vitem: row.vitem,
+              desc: "",
+              billed: row.qty.trim() === "" ? "0" : row.qty,
+              received: "",
+              cost: "",
+              location,
+              gst,
+              mode: "new",
+              cls: {
+                div: d,
+                type: t,
+                mat: "NA",
+                sport: "GEN",
+                size: "",
+                finish: "NA",
+                family: "new",
+                // No name yet: a temporary one, replaced by "<Type> <code>" once the code exists.
+                designName: row.name?.trim() || `Untitled ${row.id}`,
+                description: "",
+                internal: "",
+              },
+            })
+          : newLine({
+              id: row.id,
+              vitem: row.vitem,
+              desc: "",
+              billed: row.qty.trim() === "" ? "0" : row.qty,
+              received: "",
+              cost: quick ? "" : row.cost.trim() || defCost,
+              location,
+              gst,
+              mode: "new",
+              cls: {
+                div: d,
+                type: t,
+                mat: fam?.mat ?? mat,
+                sport: fam?.sport ?? sport,
+                size: unit === "none" ? "" : row.size,
+                finish: typ?.is_service ? "NA" : row.finish,
+                family: fam ? `f:${fam.id}` : i === 0 || !first ? "new" : `l:${first}`,
+                designName: fam ? (fam.design_name ?? designName) : designName,
+                description,
+                internal: internal ? "1" : "",
+              },
+            }),
       ),
     };
   }, [
     how,
     quick,
+    photosMode,
     rows,
     vendorId,
     refNo,
@@ -256,6 +295,7 @@ function AddProductPage() {
   // ---- drafts ----
   const formNow = (): Omit<AddForm, "photos"> => ({
     how,
+    por,
     famId,
     div,
     type,
@@ -278,6 +318,7 @@ function AddProductPage() {
   });
   function loadForm(f: Partial<AddForm>) {
     setHow(f.how ?? "quick");
+    setPor(!!f.por);
     setFamId(f.famId ?? "");
     setFamQ("");
     setDiv(f.div ?? "");
@@ -313,7 +354,17 @@ function AddProductPage() {
     setSavedPaths([]);
   }
   const fam0 = famId ? fams.find((f) => f.id === famId) : undefined;
-  const draftTitle = (fam0?.design_name ?? designName.trim()) || "";
+  const draftTitle = photosMode
+    ? `${rows.length} photo listing${rows.length === 1 ? "" : "s"}` +
+      (typ ? ` · ${typ.name}` : "") +
+      (rows.some((x) => x.name?.trim())
+        ? ` (${rows
+            .map((x) => x.name?.trim())
+            .filter(Boolean)
+            .slice(0, 3)
+            .join(", ")})`
+        : "")
+    : (fam0?.design_name ?? designName.trim()) || "";
   const hasWork =
     !!famId ||
     !!designName.trim() ||
@@ -425,23 +476,23 @@ function AddProductPage() {
         ? ["possible duplicate (vendor code)"]
         : [];
     const e = [...((plans[id] as LinePlan | undefined)?.errors ?? []), ...dup];
-    if (!quick) return e;
-    return [
-      ...e.filter((x) => x !== "unit cost"),
-      ...((num(row?.mrp ?? "") ?? 0) > 0 ? [] : ["selling price (MRP)"]),
-    ];
+    if (!quick && !photosMode) return e;
+    // Quick add & photo listings: no cost yet; a blank price shows "Contact for price".
+    return e.filter((x) => x !== "unit cost");
   };
   const allErr = rows.flatMap((x) => errorsOf(x.id));
   const headErr =
-    !d || !t
-      ? "Pick the division and type"
-      : !fam && !mat
-        ? "Pick the material"
-        : how === "bill" && !vendorId
-          ? "Pick the vendor (or choose 'Already in stock — no bill')"
-          : how === "bill" && !refNo.trim()
-            ? "Enter the bill / invoice number"
-            : "";
+    photosMode && !photos.length
+      ? "Add photos — each one becomes a product"
+      : !d || !t
+        ? "Pick the division and type"
+        : !fam && !mat && !photosMode
+          ? "Pick the material"
+          : how === "bill" && !vendorId
+            ? "Pick the vendor (or choose 'Already in stock — no bill')"
+            : how === "bill" && !refNo.trim()
+              ? "Enter the bill / invoice number"
+              : "";
   const vend = (vendors.data ?? []).find((v) => v.id === vendorId);
   const supply = vend && r ? supplyTypeFor(vend, r.settings.company_state) : null;
   const effGst = num(gst) ?? (typ?.gst != null ? Number(typ.gst) : null);
@@ -528,7 +579,11 @@ function AddProductPage() {
           vendor_id: vendorId || null,
           bill_no: refNo.trim() || null,
           bill_date: date,
-          notes: quick ? "Quick add — purchase details pending" : "Added from Products",
+          notes: photosMode
+            ? "Photo listing — details pending"
+            : quick
+              ? "Quick add — purchase details pending"
+              : "Added from Products",
           ...(c2
             ? {
                 bill_total: c2.goods,
@@ -563,6 +618,7 @@ function AddProductPage() {
           ...(reorder.trim() !== "" ? { reorder_point: num(reorder) } : {}),
           ...(award ? { award_class: award } : {}),
           ...(custom ? { customisable: true } : {}),
+          ...(por ? { price_on_request: true } : {}),
           ...(gst !== "" ? { gst_manual: true } : {}),
           // No vendor yet: keep the vendor's code on the product so it can be found and matched later.
           ...(!vendorId && row.vitem.trim()
@@ -589,6 +645,11 @@ function AddProductPage() {
           });
         }
         if (Object.keys(patch).length) await supabase.from("products").update(patch).eq("id", p.id);
+        // Photo listing without a name: "<Type> <design code>", tagged "name needed".
+        if (photosMode && !row.name?.trim()) {
+          const { error } = await supabase.rpc("set_placeholder_name", { p_family: p.family_id });
+          if (error) throw new Error(error.message);
+        }
       }
       // Photos picked on the form: each goes on the size it shows ("All sizes" → the first size;
       // the other sizes of the design share it).
@@ -646,11 +707,11 @@ function AddProductPage() {
         `${res.created.length} product${res.created.length === 1 ? "" : "s"} added` +
           (how === "bill"
             ? ` — bill ${refNo.trim()} recorded`
-            : quick
-              ? " — live now, vendor & cost pending"
+            : quick || photosMode
+              ? " — live on the catalogue, details pending"
               : ""),
       );
-      if (toZoho && !quick && zoho.data?.configured) {
+      if (toZoho && !quick && !photosMode && zoho.data?.configured) {
         try {
           const z = await createZohoItems({
             data: { productIds: res.created.map((c) => c.product_id) },
@@ -675,15 +736,23 @@ function AddProductPage() {
     return (
       <>
         <PageHead
-          title={quick ? "Product is live" : "Product added"}
-          lede={
-            (photosAdded
-              ? `${photosAdded} photo${photosAdded === 1 ? "" : "s"} added — every size of the design shows ${photosAdded === 1 ? "it" : "them"}. `
+          title={
+            photosMode
+              ? `${done.length} product${done.length === 1 ? " is" : "s are"} live`
               : quick
-                ? "Add a photo now — one photo covers every size of the design. "
-                : "Add photos now so staff and customers can recognise it. ") +
-            (quick
-              ? "It's on the catalogue straight away; the team adds vendor and cost later (Products → Status: Details pending)."
+                ? "Product is live"
+                : "Product added"
+          }
+          lede={
+            (photosAdded && photosMode
+              ? `${photosAdded} photo${photosAdded === 1 ? "" : "s"} attached. `
+              : photosAdded
+                ? `${photosAdded} photo${photosAdded === 1 ? "" : "s"} added — every size of the design shows ${photosAdded === 1 ? "it" : "them"}. `
+                : quick
+                  ? "Add a photo now — one photo covers every size of the design. "
+                  : "Add photos now so staff and customers can recognise it. ") +
+            (quick || photosMode
+              ? "On the catalogue straight away (no price yet shows “Contact for price”). Fill in the rest later from Products → Status: Details pending."
               : "")
           }
         />
@@ -756,6 +825,27 @@ function AddProductPage() {
     );
   }
 
+  /** Photos only: every new photo starts its own product (row). */
+  function addListingPhotos(files: FileList | null) {
+    const fs = [...(files ?? [])].filter((f) => f.type.startsWith("image/")).slice(0, 40);
+    if (!fs.length) return;
+    const made = fs.map((f) => ({ row: blankRow({ finish: "NA" }), file: f }));
+    setRows((rs) => {
+      // The blank starter row (no photo yet) gives way to the photo rows.
+      const keep = rs.filter((x) => photos.some((ph) => ph.row === x.id));
+      return [...keep, ...made.map((m) => m.row)];
+    });
+    setPhotos((ps) => [
+      ...ps,
+      ...made.map((m) => ({
+        id: crypto.randomUUID(),
+        url: URL.createObjectURL(m.file),
+        file: m.file,
+        row: m.row.id,
+      })),
+    ]);
+  }
+
   const famOptions = fams
     .filter((f) => f.code)
     .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""));
@@ -784,13 +874,22 @@ function AddProductPage() {
 
       <Card>
         <CardTitle>How are you adding it?</CardTitle>
-        <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="How it came in">
+        <div
+          className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
+          role="group"
+          aria-label="How it came in"
+        >
           {(
             [
               [
+                "photos",
+                "Photos only — list now",
+                "Just photos: each becomes a product on the catalogue. Name, size, price and the rest later.",
+              ],
+              [
                 "quick",
                 "Quick add — go live now",
-                "Photo, stock and selling price. Vendor, cost and purchase date can be added later.",
+                "Design, sizes, stock and price (optional). Vendor, cost and purchase date later.",
               ],
               [
                 "bill",
@@ -821,93 +920,11 @@ function AddProductPage() {
         </div>
       </Card>
 
-      <FormPhotos
-        photos={photos}
-        setPhotos={setPhotos}
-        rows={rows}
-        rowLabel={(row, i) =>
-          [
-            row.size && unit !== "none" ? `${row.size}${unit === "size" ? "" : unit}` : "",
-            r.finishes.find((x) => x.code === row.finish)?.name ?? "",
-          ]
-            .filter(Boolean)
-            .join(" · ") || `Row ${i + 1}`
-        }
-      />
-
-      <Card>
-        <CardTitle>1 · What is it?</CardTitle>
-        <div
-          className="inline-flex w-fit gap-1 rounded-full border bg-muted p-1"
-          role="group"
-          aria-label="Design"
-        >
-          {[
-            { k: "new", label: "New design" },
-            { k: "existing", label: "New size / colour of an existing design" },
-          ].map((o) => {
-            const on = (o.k === "existing") === (!!famId || famQ !== "");
-            return (
-              <button
-                key={o.k}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  if (o.k === "new") {
-                    setFamId("");
-                    setFamQ("");
-                  } else setFamQ(" ");
-                }}
-                className={cn(
-                  "rounded-full px-4 py-2 text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground",
-                  on && "bg-card text-primary shadow-sm",
-                )}
-              >
-                {o.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {famId || famQ ? (
-          <div className="grid gap-3">
-            <Field label="Existing design — type its code or name">
-              <TextInput
-                list="add-fams"
-                value={fam ? `${fam.code} · ${fam.design_name ?? ""}` : famQ.trim()}
-                placeholder="e.g. TC-1005 or Symbol"
-                onChange={(e) => {
-                  const code = (e.target.value.split(" ")[0] ?? "").trim().toUpperCase();
-                  const f = famOptions.find((x) => x.code === code);
-                  setFamId(f?.id ?? "");
-                  setFamQ(f ? "" : e.target.value || " ");
-                }}
-              />
-              <datalist id="add-fams">
-                {famOptions.map((f) => (
-                  <option key={f.id} value={`${f.code} · ${f.design_name ?? ""}`} />
-                ))}
-              </datalist>
-            </Field>
-            {fam && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted p-3 text-sm">
-                <Code>{fam.code}</Code>
-                <b>{fam.design_name}</b>
-                <span className="text-xs text-muted-foreground">
-                  {r.divisions.find((x) => x.code === fam.div)?.name} · {typ?.name} ·{" "}
-                  {r.materials.find((m) => m.code === fam.mat)?.name}
-                  {fam.internal ? " · internal stock" : ""}
-                </span>
-                <span className="w-full text-xs text-muted-foreground">
-                  Already has:{" "}
-                  {existingSizes.map((p) => variantLabel(p, r, true) || p.code).join(", ") || "—"}
-                </span>
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {photosMode ? (
+        <>
+          <Card>
+            <CardTitle>What are they?</CardTitle>
+            <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Division">
                 <Select
                   value={div}
@@ -924,426 +941,768 @@ function AddProductPage() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Type">
-                <Select
-                  value={type}
-                  onChange={(e) => {
-                    setType(e.target.value);
-                    setRows((rs) => rs.map((x) => ({ ...x, size: "" })));
-                  }}
-                >
+              <Field
+                label="Type"
+                hint="Same for every photo in this batch — change it later per product"
+              >
+                <Select value={type} onChange={(e) => setType(e.target.value)} disabled={!div}>
                   <option value="">—</option>
                   {r.types
-                    .filter((x) => !div || x.div === div)
+                    .filter((x) => x.div === div && !x.is_service)
                     .map((x) => (
-                      <option key={x.id} value={x.code}>
+                      <option key={x.code} value={x.code}>
                         {x.name}
                       </option>
                     ))}
                 </Select>
               </Field>
-              <Field label="Material">
-                <Select value={mat} onChange={(e) => setMat(e.target.value)}>
-                  <option value="">—</option>
-                  {r.materials.map((x) => (
-                    <option key={x.code} value={x.code}>
-                      {x.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Sport">
-                <Select value={sport} onChange={(e) => setSport(e.target.value)}>
-                  {r.sports.map((x) => (
-                    <option key={x.code} value={x.code}>
-                      {x.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                <input type="checkbox" checked={por} onChange={(e) => setPor(e.target.checked)} />
+                Customised — <b>contact for price</b>
+              </label>
             </div>
-            <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
-              <Field
-                label="Design name"
-                hint="Distinctive — customers see it (e.g. Aurora, Titan Cup)"
-              >
-                <TextInput value={designName} onChange={(e) => setDesignName(e.target.value)} />
-              </Field>
-              <Field label="Customer description (optional)" hint="Shown on the catalogue">
-                <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
-              </Field>
-            </div>
-            <label className="flex w-fit items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={internal}
-                onChange={(e) => setInternal(e.target.checked)}
-              />
-              Internal stock only — never on the public catalogue (staff kit, marketing caps…)
-            </label>
-          </>
-        )}
-      </Card>
+            <p className="text-sm text-muted-foreground">
+              Everything below the photo is optional. Blank name shows as “{typ?.name ?? "Type"} +
+              code”, blank price shows “Contact for price”. Size, colour, material, vendor and cost
+              are added later; each product is tagged <b>details pending</b> until then.
+            </p>
+          </Card>
 
-      <Card>
-        <CardTitle>2 · Sizes, colours, stock and {quick ? "price" : "cost"}</CardTitle>
-        {!d || !t ? (
-          <p className="text-sm text-muted-foreground">Pick the design first.</p>
-        ) : (
-          <>
-            <div className={cn("grid gap-3 sm:items-end", !quick && "sm:grid-cols-[180px_1fr]")}>
-              {!quick && (
-                <Field label="Unit cost ₹ (all rows)" hint="Each row can override it">
-                  <TextInput
-                    inputMode="decimal"
-                    value={defCost}
-                    onChange={(e) => setDefCost(e.target.value)}
-                  />
-                </Field>
-              )}
-              <p className="text-sm text-muted-foreground">
-                One row per size / colour.{" "}
-                {quick
-                  ? "Type the selling price as it goes on the tag (incl. GST) — it stays fixed when the cost is added later."
-                  : "Stock can be 0 to list a product before it arrives."}
-                {unit !== "none" && unit !== "size" ? ` Sizes in ${unit}.` : ""}
-              </p>
-            </div>
-            <div className="grid gap-2">
-              {rows.map((row, i) => {
-                const P = plans[row.id] as LinePlan | undefined;
-                const pv = P?.preview;
-                const errs = errorsOf(row.id);
-                return (
-                  <div
-                    key={row.id}
-                    className={cn(
-                      "grid gap-2 rounded-xl border border-l-4 p-2.5",
-                      errs.length ? "border-l-warning" : "border-l-success",
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        "grid grid-cols-2 gap-2 sm:items-end",
-                        quick
-                          ? "sm:grid-cols-[110px_130px_80px_150px_1fr_36px]"
-                          : "sm:grid-cols-[110px_130px_80px_100px_110px_1fr_36px]",
-                      )}
+          <Card>
+            <CardTitle right={rows.length && photos.length ? <Pill>{rows.length}</Pill> : null}>
+              Photos — one product each
+            </CardTitle>
+            {photos.length > 0 && (
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {rows.map((row) => {
+                  const mine = photos.filter((ph) => ph.row === row.id);
+                  const pv = (plans[row.id] as LinePlan | undefined)?.preview;
+                  const errs = errorsOf(row.id);
+                  return (
+                    <li
+                      key={row.id}
+                      className="grid content-start gap-2 rounded-xl border bg-card p-2.5"
                     >
-                      {unit === "none" ? (
-                        <span className="hidden sm:block" />
-                      ) : (
-                        <Field label={unit === "size" ? "Size" : `Size (${unit})`}>
-                          {unit === "size" ? (
-                            <Select
-                              value={row.size}
-                              onChange={(e) => upd(row.id, { size: e.target.value })}
-                            >
-                              <option value="">—</option>
-                              {r.sizes.map((s) => (
-                                <option key={s.code} value={s.code}>
-                                  {s.name}
-                                </option>
-                              ))}
-                            </Select>
-                          ) : (
-                            <TextInput
-                              inputMode="decimal"
-                              value={row.size}
-                              onChange={(e) => upd(row.id, { size: e.target.value })}
-                            />
-                          )}
-                        </Field>
-                      )}
-                      {typ?.is_service ? (
-                        <span className="hidden sm:block" />
-                      ) : (
-                        <Field label="Finish / colour">
-                          <Select
-                            value={row.finish}
-                            onChange={(e) => upd(row.id, { finish: e.target.value })}
-                          >
-                            <option value="">—</option>
-                            {r.finishes.map((f) => (
-                              <option key={f.code} value={f.code}>
-                                {f.name}
-                              </option>
-                            ))}
-                          </Select>
-                        </Field>
-                      )}
-                      <Field label="Stock">
+                      <div className="relative">
+                        {mine[0] ? (
+                          <img
+                            src={mine[0].url}
+                            alt=""
+                            className="aspect-square w-full rounded-lg object-cover"
+                          />
+                        ) : (
+                          <div className="grid aspect-square place-items-center rounded-lg bg-muted text-xs text-muted-foreground">
+                            no photo
+                          </div>
+                        )}
+                        {mine.length > 1 && (
+                          <span className="absolute left-2 top-2 rounded-full bg-background/90 px-2 py-0.5 text-[11px] font-bold">
+                            {mine.length} photos
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Remove this product"
+                          className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-background/90 shadow"
+                          onClick={() => {
+                            setRows((rs) => {
+                              const left = rs.filter((x) => x.id !== row.id);
+                              return left.length ? left : [blankRow()];
+                            });
+                            setPhotos((ps) => ps.filter((x) => x.row !== row.id));
+                          }}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        {pv && <Code>{pv.code.split("-").slice(0, 2).join("-")}</Code>}
+                        <span>{row.name?.trim() || `${typ?.name ?? ""} — name later`}</span>
+                        <label className="ml-auto cursor-pointer font-semibold text-primary hover:underline">
+                          + photo
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            hidden
+                            onChange={(e) => {
+                              const fs = [...(e.target.files ?? [])].filter((f) =>
+                                f.type.startsWith("image/"),
+                              );
+                              setPhotos((ps) => [
+                                ...ps,
+                                ...fs.map((f) => ({
+                                  id: crypto.randomUUID(),
+                                  url: URL.createObjectURL(f),
+                                  file: f,
+                                  row: row.id,
+                                })),
+                              ]);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <Field label="Name (optional)">
                         <TextInput
-                          inputMode="numeric"
-                          placeholder="0"
-                          value={row.qty}
-                          onChange={(e) =>
-                            upd(row.id, { qty: e.target.value.replace(/[^\d]/g, "") })
-                          }
+                          value={row.name ?? ""}
+                          placeholder="e.g. Titan Crown"
+                          onChange={(e) => upd(row.id, { name: e.target.value })}
                         />
                       </Field>
-                      {!quick && (
-                        <Field label="Cost ₹">
+                      <div className="grid grid-cols-2 gap-2">
+                        <Field label="Price ₹ (optional)">
                           <TextInput
                             inputMode="decimal"
-                            placeholder={defCost || ""}
-                            value={row.cost}
-                            onChange={(e) => upd(row.id, { cost: e.target.value })}
+                            placeholder={por ? "contact for price" : "MRP incl. GST"}
+                            value={row.mrp}
+                            onChange={(e) => upd(row.id, { mrp: e.target.value })}
                           />
                         </Field>
-                      )}
-                      <Field label={quick ? "Selling price (MRP) ₹" : "MRP ₹ (optional)"}>
-                        <TextInput
-                          inputMode="decimal"
-                          placeholder={
-                            quick
-                              ? "incl. GST"
-                              : pv?.price.mrp != null
-                                ? String(pv.price.mrp)
-                                : "auto"
-                          }
-                          value={row.mrp}
-                          onChange={(e) => upd(row.id, { mrp: e.target.value })}
-                        />
-                      </Field>
-                      <Field label={quick ? "Vendor's code" : "Vendor's code (optional)"}>
+                        <Field label="Stock">
+                          <TextInput
+                            inputMode="numeric"
+                            placeholder="0"
+                            value={row.qty}
+                            onChange={(e) =>
+                              upd(row.id, { qty: e.target.value.replace(/[^\d]/g, "") })
+                            }
+                          />
+                        </Field>
+                      </div>
+                      <Field label="Vendor's code (optional)">
                         <TextInput
                           value={row.vitem}
                           onChange={(e) => upd(row.id, { vitem: e.target.value, dupOk: false })}
                         />
                       </Field>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="rounded-full"
-                        aria-label={`Remove row ${i + 1}`}
-                        disabled={rows.length === 1}
-                        onClick={() => setRows((rs) => rs.filter((x) => x.id !== row.id))}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      {pv ? (
-                        <>
-                          <Code>{pv.code}</Code>
-                          <span className="wrap-any">{pv.friendly}</span>
-                          <Pill tone="ok">
-                            MRP {inr(num(row.mrp) ?? pv.price.mrp)}
-                            {num(row.mrp) != null ? " (held)" : ""}
-                          </Pill>
-                          {quick && <Pill tone="warn">vendor &amp; cost pending</Pill>}
-                          {num(row.mrp) == null && !quick && (
-                            <span>
-                              landed {inr(pv.price.landed)} · {pv.price.rule} ·{" "}
-                              {pct(pv.price.margin)} margin · GST {pv.price.gst}%
-                            </span>
-                          )}
-                        </>
-                      ) : null}
-                      {(!pv || quick) &&
-                        errs.map((e) => (
+                      <CodeHits
+                        hits={hits[row.id] ?? []}
+                        code={row.vitem}
+                        ref_={r}
+                        dupOk={!!row.dupOk}
+                        setDupOk={(v) => upd(row.id, { dupOk: v })}
+                      />
+                      {errs
+                        .filter((e) => !e.startsWith("possible duplicate"))
+                        .map((e) => (
                           <Pill key={e} tone="warn">
                             {e}
                           </Pill>
                         ))}
-                    </div>
-                    <CodeHits
-                      hits={hits[row.id] ?? []}
-                      code={row.vitem}
-                      ref_={r}
-                      dupOk={!!row.dupOk}
-                      setDupOk={(v) => upd(row.id, { dupOk: v })}
-                    />
-                  </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <label className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-accent bg-accent px-4 text-[11.5px] font-bold uppercase tracking-wide text-accent-foreground">
+                <ImagePlus className="size-4" />{" "}
+                {photos.length ? "Add more photos" : "Choose photos"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    addListingPhotos(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <label className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-[11.5px] font-bold uppercase tracking-wide hover:border-primary">
+                <Camera className="size-4" /> Take photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  hidden
+                  onChange={(e) => {
+                    addListingPhotos(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <span className="text-xs text-muted-foreground">
+                Pick many at once — one product per photo. Use “+ photo” on a card for more angles.
+              </span>
+            </span>
+          </Card>
+        </>
+      ) : (
+        <>
+          <FormPhotos
+            photos={photos}
+            setPhotos={setPhotos}
+            rows={rows}
+            rowLabel={(row, i) =>
+              [
+                row.size && unit !== "none" ? `${row.size}${unit === "size" ? "" : unit}` : "",
+                r.finishes.find((x) => x.code === row.finish)?.name ?? "",
+              ]
+                .filter(Boolean)
+                .join(" · ") || `Row ${i + 1}`
+            }
+          />
+
+          <Card>
+            <CardTitle>1 · What is it?</CardTitle>
+            <div
+              className="inline-flex w-fit gap-1 rounded-full border bg-muted p-1"
+              role="group"
+              aria-label="Design"
+            >
+              {[
+                { k: "new", label: "New design" },
+                { k: "existing", label: "New size / colour of an existing design" },
+              ].map((o) => {
+                const on = (o.k === "existing") === (!!famId || famQ !== "");
+                return (
+                  <button
+                    key={o.k}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      if (o.k === "new") {
+                        setFamId("");
+                        setFamQ("");
+                      } else setFamQ(" ");
+                    }}
+                    className={cn(
+                      "rounded-full px-4 py-2 text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground",
+                      on && "bg-card text-primary shadow-sm",
+                    )}
+                  >
+                    {o.label}
+                  </button>
                 );
               })}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full"
-                onClick={() =>
-                  setRows((rs) => [...rs, blankRow({ finish: rs[rs.length - 1]?.finish ?? "" })])
-                }
-              >
-                <Plus className="size-4" /> Another size / colour
-              </Button>
-              {unit === "size" && (
-                <Button size="sm" variant="ghost" className="rounded-full" onClick={addAllSizes}>
-                  Add every size ({r.sizes.map((s) => s.code).join(", ")})
-                </Button>
-              )}
-              {typ?.colour_variants && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="rounded-full"
-                  onClick={addMedalColours}
-                >
-                  Gold, Silver &amp; Bronze for each size
-                </Button>
-              )}
-            </div>
-          </>
-        )}
-      </Card>
 
-      <Card>
-        <CardTitle>3 · {quick ? "GST & details" : "Where it came from, GST & details"}</CardTitle>
-        <div className="grid gap-3 sm:grid-cols-4">
-          {!quick && (
-            <>
-              <Field
-                label={how === "bill" ? "Vendor" : "Vendor (optional)"}
-                hint={
-                  how === "bill" && supply
-                    ? SUPPLY_LABEL[supply]
-                    : how === "bill"
-                      ? "Their state decides IGST or CGST + SGST"
-                      : "Becomes its preferred vendor"
-                }
-              >
-                <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-                  <option value="">{how === "bill" ? "Select vendor…" : "No vendor"}</option>
-                  {(vendors.data ?? [])
-                    .filter((v) => v.status !== "Archived")
-                    .map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.display_name}
-                      </option>
+            {famId || famQ ? (
+              <div className="grid gap-3">
+                <Field label="Existing design — type its code or name">
+                  <TextInput
+                    list="add-fams"
+                    value={fam ? `${fam.code} · ${fam.design_name ?? ""}` : famQ.trim()}
+                    placeholder="e.g. TC-1005 or Symbol"
+                    onChange={(e) => {
+                      const code = (e.target.value.split(" ")[0] ?? "").trim().toUpperCase();
+                      const f = famOptions.find((x) => x.code === code);
+                      setFamId(f?.id ?? "");
+                      setFamQ(f ? "" : e.target.value || " ");
+                    }}
+                  />
+                  <datalist id="add-fams">
+                    {famOptions.map((f) => (
+                      <option key={f.id} value={`${f.code} · ${f.design_name ?? ""}`} />
                     ))}
+                  </datalist>
+                </Field>
+                {fam && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted p-3 text-sm">
+                    <Code>{fam.code}</Code>
+                    <b>{fam.design_name}</b>
+                    <span className="text-xs text-muted-foreground">
+                      {r.divisions.find((x) => x.code === fam.div)?.name} · {typ?.name} ·{" "}
+                      {r.materials.find((m) => m.code === fam.mat)?.name}
+                      {fam.internal ? " · internal stock" : ""}
+                    </span>
+                    <span className="w-full text-xs text-muted-foreground">
+                      Already has:{" "}
+                      {existingSizes.map((p) => variantLabel(p, r, true) || p.code).join(", ") ||
+                        "—"}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <Field label="Division">
+                    <Select
+                      value={div}
+                      onChange={(e) => {
+                        setDiv(e.target.value);
+                        setType("");
+                      }}
+                    >
+                      <option value="">—</option>
+                      {r.divisions.map((x) => (
+                        <option key={x.code} value={x.code}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Type">
+                    <Select
+                      value={type}
+                      onChange={(e) => {
+                        setType(e.target.value);
+                        setRows((rs) => rs.map((x) => ({ ...x, size: "" })));
+                      }}
+                    >
+                      <option value="">—</option>
+                      {r.types
+                        .filter((x) => !div || x.div === div)
+                        .map((x) => (
+                          <option key={x.id} value={x.code}>
+                            {x.name}
+                          </option>
+                        ))}
+                    </Select>
+                  </Field>
+                  <Field label="Material">
+                    <Select value={mat} onChange={(e) => setMat(e.target.value)}>
+                      <option value="">—</option>
+                      {r.materials.map((x) => (
+                        <option key={x.code} value={x.code}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Sport">
+                    <Select value={sport} onChange={(e) => setSport(e.target.value)}>
+                      {r.sports.map((x) => (
+                        <option key={x.code} value={x.code}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+                  <Field
+                    label="Design name"
+                    hint="Distinctive — customers see it (e.g. Aurora, Titan Cup)"
+                  >
+                    <TextInput value={designName} onChange={(e) => setDesignName(e.target.value)} />
+                  </Field>
+                  <Field label="Customer description (optional)" hint="Shown on the catalogue">
+                    <TextInput
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <label className="flex w-fit items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={internal}
+                    onChange={(e) => setInternal(e.target.checked)}
+                  />
+                  Internal stock only — never on the public catalogue (staff kit, marketing caps…)
+                </label>
+              </>
+            )}
+          </Card>
+
+          <Card>
+            <CardTitle>2 · Sizes, colours, stock and {quick ? "price" : "cost"}</CardTitle>
+            {!d || !t ? (
+              <p className="text-sm text-muted-foreground">Pick the design first.</p>
+            ) : (
+              <>
+                <div
+                  className={cn("grid gap-3 sm:items-end", !quick && "sm:grid-cols-[180px_1fr]")}
+                >
+                  {!quick && (
+                    <Field label="Unit cost ₹ (all rows)" hint="Each row can override it">
+                      <TextInput
+                        inputMode="decimal"
+                        value={defCost}
+                        onChange={(e) => setDefCost(e.target.value)}
+                      />
+                    </Field>
+                  )}
+                  <p className="text-sm text-muted-foreground">
+                    One row per size / colour.{" "}
+                    {quick
+                      ? "Type the selling price as it goes on the tag (incl. GST) — it stays fixed when the cost is added later. Leave it blank to show “Contact for price” for now."
+                      : "Stock can be 0 to list a product before it arrives."}
+                    {unit !== "none" && unit !== "size" ? ` Sizes in ${unit}.` : ""}
+                  </p>
+                </div>
+                <div className="grid gap-2">
+                  {rows.map((row, i) => {
+                    const P = plans[row.id] as LinePlan | undefined;
+                    const pv = P?.preview;
+                    const errs = errorsOf(row.id);
+                    return (
+                      <div
+                        key={row.id}
+                        className={cn(
+                          "grid gap-2 rounded-xl border border-l-4 p-2.5",
+                          errs.length ? "border-l-warning" : "border-l-success",
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            "grid grid-cols-2 gap-2 sm:items-end",
+                            quick
+                              ? "sm:grid-cols-[110px_130px_80px_150px_1fr_36px]"
+                              : "sm:grid-cols-[110px_130px_80px_100px_110px_1fr_36px]",
+                          )}
+                        >
+                          {unit === "none" ? (
+                            <span className="hidden sm:block" />
+                          ) : (
+                            <Field label={unit === "size" ? "Size" : `Size (${unit})`}>
+                              {unit === "size" ? (
+                                <Select
+                                  value={row.size}
+                                  onChange={(e) => upd(row.id, { size: e.target.value })}
+                                >
+                                  <option value="">—</option>
+                                  {r.sizes.map((s) => (
+                                    <option key={s.code} value={s.code}>
+                                      {s.name}
+                                    </option>
+                                  ))}
+                                </Select>
+                              ) : (
+                                <TextInput
+                                  inputMode="decimal"
+                                  value={row.size}
+                                  onChange={(e) => upd(row.id, { size: e.target.value })}
+                                />
+                              )}
+                            </Field>
+                          )}
+                          {typ?.is_service ? (
+                            <span className="hidden sm:block" />
+                          ) : (
+                            <Field label="Finish / colour">
+                              <Select
+                                value={row.finish}
+                                onChange={(e) => upd(row.id, { finish: e.target.value })}
+                              >
+                                <option value="">—</option>
+                                {r.finishes.map((f) => (
+                                  <option key={f.code} value={f.code}>
+                                    {f.name}
+                                  </option>
+                                ))}
+                              </Select>
+                            </Field>
+                          )}
+                          <Field label="Stock">
+                            <TextInput
+                              inputMode="numeric"
+                              placeholder="0"
+                              value={row.qty}
+                              onChange={(e) =>
+                                upd(row.id, { qty: e.target.value.replace(/[^\d]/g, "") })
+                              }
+                            />
+                          </Field>
+                          {!quick && (
+                            <Field label="Cost ₹">
+                              <TextInput
+                                inputMode="decimal"
+                                placeholder={defCost || ""}
+                                value={row.cost}
+                                onChange={(e) => upd(row.id, { cost: e.target.value })}
+                              />
+                            </Field>
+                          )}
+                          <Field label={quick ? "Selling price ₹ (optional)" : "MRP ₹ (optional)"}>
+                            <TextInput
+                              inputMode="decimal"
+                              placeholder={
+                                quick
+                                  ? por
+                                    ? "contact for price"
+                                    : "MRP incl. GST"
+                                  : pv?.price.mrp != null
+                                    ? String(pv.price.mrp)
+                                    : "auto"
+                              }
+                              value={row.mrp}
+                              onChange={(e) => upd(row.id, { mrp: e.target.value })}
+                            />
+                          </Field>
+                          <Field label={quick ? "Vendor's code" : "Vendor's code (optional)"}>
+                            <TextInput
+                              value={row.vitem}
+                              onChange={(e) => upd(row.id, { vitem: e.target.value, dupOk: false })}
+                            />
+                          </Field>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="rounded-full"
+                            aria-label={`Remove row ${i + 1}`}
+                            disabled={rows.length === 1}
+                            onClick={() => setRows((rs) => rs.filter((x) => x.id !== row.id))}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          {pv ? (
+                            <>
+                              <Code>{pv.code}</Code>
+                              <span className="wrap-any">{pv.friendly}</span>
+                              {(!quick || num(row.mrp) != null) && (
+                                <Pill tone="ok">
+                                  MRP {inr(num(row.mrp) ?? pv.price.mrp)}
+                                  {num(row.mrp) != null ? " (held)" : ""}
+                                </Pill>
+                              )}
+                              {quick && <Pill tone="warn">vendor &amp; cost pending</Pill>}
+                              {quick && num(row.mrp) == null && (
+                                <Pill tone={por ? "info" : "warn"}>
+                                  {por
+                                    ? "contact for price"
+                                    : "no price yet · shows Contact for price"}
+                                </Pill>
+                              )}
+                              {num(row.mrp) == null && !quick && (
+                                <span>
+                                  landed {inr(pv.price.landed)} · {pv.price.rule} ·{" "}
+                                  {pct(pv.price.margin)} margin · GST {pv.price.gst}%
+                                </span>
+                              )}
+                            </>
+                          ) : null}
+                          {(!pv || quick) &&
+                            errs.map((e) => (
+                              <Pill key={e} tone="warn">
+                                {e}
+                              </Pill>
+                            ))}
+                        </div>
+                        <CodeHits
+                          hits={hits[row.id] ?? []}
+                          code={row.vitem}
+                          ref_={r}
+                          dupOk={!!row.dupOk}
+                          setDupOk={(v) => upd(row.id, { dupOk: v })}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full"
+                    onClick={() =>
+                      setRows((rs) => [
+                        ...rs,
+                        blankRow({ finish: rs[rs.length - 1]?.finish ?? "" }),
+                      ])
+                    }
+                  >
+                    <Plus className="size-4" /> Another size / colour
+                  </Button>
+                  {unit === "size" && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={addAllSizes}
+                    >
+                      Add every size ({r.sizes.map((s) => s.code).join(", ")})
+                    </Button>
+                  )}
+                  {typ?.colour_variants && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={addMedalColours}
+                    >
+                      Gold, Silver &amp; Bronze for each size
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </Card>
+
+          <Card>
+            <CardTitle>
+              3 · {quick ? "GST & details" : "Where it came from, GST & details"}
+            </CardTitle>
+            <div className="grid gap-3 sm:grid-cols-4">
+              {!quick && (
+                <>
+                  <Field
+                    label={how === "bill" ? "Vendor" : "Vendor (optional)"}
+                    hint={
+                      how === "bill" && supply
+                        ? SUPPLY_LABEL[supply]
+                        : how === "bill"
+                          ? "Their state decides IGST or CGST + SGST"
+                          : "Becomes its preferred vendor"
+                    }
+                  >
+                    <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+                      <option value="">{how === "bill" ? "Select vendor…" : "No vendor"}</option>
+                      {(vendors.data ?? [])
+                        .filter((v) => v.status !== "Archived")
+                        .map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.display_name}
+                          </option>
+                        ))}
+                    </Select>
+                  </Field>
+                  <Field
+                    label={how === "bill" ? "Bill / invoice no." : "Reference (optional)"}
+                    hint={how === "bill" ? "As printed on the bill" : "Count sheet, challan no.…"}
+                  >
+                    <TextInput value={refNo} onChange={(e) => setRefNo(e.target.value)} />
+                  </Field>
+                  <Field label={how === "bill" ? "Bill date" : "Date"}>
+                    <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                  </Field>
+                </>
+              )}
+              <Field
+                label="GST %"
+                hint={`${how === "bill" ? "On the bill and when selling" : "Selling GST"} · HSN ${typ?.hsn || "—"}${gst === "" && typ?.gst != null ? ` · type's usual ${typ.gst}%` : ""}`}
+              >
+                <Select value={gst} onChange={(e) => setGst(e.target.value)}>
+                  <option value="">
+                    {typ?.gst != null
+                      ? `${typ.gst}% (usual for ${typ.name})`
+                      : "Usual for the type"}
+                  </option>
+                  {GST_RATES.map((g) => (
+                    <option key={g} value={String(g)}>
+                      {g}%
+                    </option>
+                  ))}
                 </Select>
               </Field>
+              <Field label="Shelf location">
+                <TextInput
+                  value={location}
+                  placeholder="e.g. Rack B2"
+                  onChange={(e) => setLocation(e.target.value)}
+                />
+              </Field>
               <Field
-                label={how === "bill" ? "Bill / invoice no." : "Reference (optional)"}
-                hint={how === "bill" ? "As printed on the bill" : "Count sheet, challan no.…"}
+                label="Low-stock alert at"
+                hint={
+                  reorder === ""
+                    ? r.settings.reorder?.[`${d}:${t}`]?.low
+                      ? `Category level (${r.settings.reorder[`${d}:${t}`]!.low})`
+                      : "Category level"
+                    : reorder === "0"
+                      ? "Never reminds"
+                      : "This product's own level"
+                }
               >
-                <TextInput value={refNo} onChange={(e) => setRefNo(e.target.value)} />
+                <TextInput
+                  inputMode="numeric"
+                  value={reorder}
+                  placeholder="blank = category"
+                  onChange={(e) => setReorder(e.target.value.replace(/[^\d]/g, ""))}
+                />
               </Field>
-              <Field label={how === "bill" ? "Bill date" : "Date"}>
-                <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <Field label="Award class (optional)">
+                <Select value={award} onChange={(e) => setAward(e.target.value)}>
+                  <option value="">—</option>
+                  {AWARD_CLASSES.map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </Select>
               </Field>
-            </>
-          )}
-          <Field
-            label="GST %"
-            hint={`${how === "bill" ? "On the bill and when selling" : "Selling GST"} · HSN ${typ?.hsn || "—"}${gst === "" && typ?.gst != null ? ` · type's usual ${typ.gst}%` : ""}`}
-          >
-            <Select value={gst} onChange={(e) => setGst(e.target.value)}>
-              <option value="">
-                {typ?.gst != null ? `${typ.gst}% (usual for ${typ.name})` : "Usual for the type"}
-              </option>
-              {GST_RATES.map((g) => (
-                <option key={g} value={String(g)}>
-                  {g}%
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Shelf location">
-            <TextInput
-              value={location}
-              placeholder="e.g. Rack B2"
-              onChange={(e) => setLocation(e.target.value)}
-            />
-          </Field>
-          <Field
-            label="Low-stock alert at"
-            hint={
-              reorder === ""
-                ? r.settings.reorder?.[`${d}:${t}`]?.low
-                  ? `Category level (${r.settings.reorder[`${d}:${t}`]!.low})`
-                  : "Category level"
-                : reorder === "0"
-                  ? "Never reminds"
-                  : "This product's own level"
-            }
-          >
-            <TextInput
-              inputMode="numeric"
-              value={reorder}
-              placeholder="blank = category"
-              onChange={(e) => setReorder(e.target.value.replace(/[^\d]/g, ""))}
-            />
-          </Field>
-          <Field label="Award class (optional)">
-            <Select value={award} onChange={(e) => setAward(e.target.value)}>
-              <option value="">—</option>
-              {AWARD_CLASSES.map((a) => (
-                <option key={a}>{a}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Customisable">
-            <Select value={custom ? "Y" : "N"} onChange={(e) => setCustom(e.target.value === "Y")}>
-              <option value="N">No</option>
-              <option value="Y">Yes — engraving / printing</option>
-            </Select>
-          </Field>
-        </div>
-        {how === "bill" && value > 0 && (
-          <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-xl bg-muted p-3 text-xs text-muted-foreground">
-            <span>
-              <b className="block text-base tabular-nums text-foreground">{inr(value)}</b>goods
-              before GST
-            </span>
-            <span>
-              <b className="block text-base tabular-nums text-foreground">
-                {inr(Math.round(value * (effGst ?? 0)) / 100)}
-              </b>
-              GST {effGst ?? "—"}%{supply ? ` · ${supply === "igst" ? "IGST" : "CGST + SGST"}` : ""}
-            </span>
-            <span>
-              <b className="block text-base tabular-nums text-foreground">
-                {inr(Math.round(value * (100 + (effGst ?? 0))) / 100)}
-              </b>
-              bill total
-            </span>
-          </div>
-        )}
-        {quick ? (
-          <p className="text-sm text-muted-foreground">
-            Tagged <b>details pending</b> until someone adds the vendor, cost and purchase date on
-            the product page.
-            {zoho.data?.configured ? " It's created in Zoho Books then, with the real cost." : ""}
-          </p>
-        ) : (
-          <label
-            className={cn(
-              "flex w-fit items-center gap-2 text-sm",
-              !zoho.data?.configured && "opacity-60",
+              <Field label="Customisable">
+                <Select
+                  value={custom ? "Y" : "N"}
+                  onChange={(e) => setCustom(e.target.value === "Y")}
+                >
+                  <option value="N">No</option>
+                  <option value="Y">Yes — engraving / printing</option>
+                </Select>
+              </Field>
+            </div>
+            {how === "bill" && value > 0 && (
+              <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-xl bg-muted p-3 text-xs text-muted-foreground">
+                <span>
+                  <b className="block text-base tabular-nums text-foreground">{inr(value)}</b>goods
+                  before GST
+                </span>
+                <span>
+                  <b className="block text-base tabular-nums text-foreground">
+                    {inr(Math.round(value * (effGst ?? 0)) / 100)}
+                  </b>
+                  GST {effGst ?? "—"}%
+                  {supply ? ` · ${supply === "igst" ? "IGST" : "CGST + SGST"}` : ""}
+                </span>
+                <span>
+                  <b className="block text-base tabular-nums text-foreground">
+                    {inr(Math.round(value * (100 + (effGst ?? 0))) / 100)}
+                  </b>
+                  bill total
+                </span>
+              </div>
             )}
-          >
-            <input
-              type="checkbox"
-              checked={toZoho && !!zoho.data?.configured}
-              disabled={!zoho.data?.configured}
-              onChange={(e) => setToZoho(e.target.checked)}
-            />
-            Create the items in Zoho Books now (SKU, selling &amp; purchase rate, HSN, GST)
-            {!zoho.data?.configured && (
-              <span className="text-xs text-muted-foreground">
-                — connect Zoho on the Sales page
+            <label className="flex w-fit items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={por}
+                onChange={(e) => setPor(e.target.checked)}
+              />
+              <span>
+                Customised — catalogue shows <b>Contact for price</b> instead of a price (any price
+                above still guides sales).
               </span>
+            </label>
+            {quick ? (
+              <p className="text-sm text-muted-foreground">
+                Tagged <b>details pending</b> until someone adds the vendor, cost and purchase date
+                on the product page.
+                {zoho.data?.configured
+                  ? " It's created in Zoho Books then, with the real cost."
+                  : ""}
+              </p>
+            ) : (
+              <label
+                className={cn(
+                  "flex w-fit items-center gap-2 text-sm",
+                  !zoho.data?.configured && "opacity-60",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={toZoho && !!zoho.data?.configured}
+                  disabled={!zoho.data?.configured}
+                  onChange={(e) => setToZoho(e.target.checked)}
+                />
+                Create the items in Zoho Books now (SKU, selling &amp; purchase rate, HSN, GST)
+                {!zoho.data?.configured && (
+                  <span className="text-xs text-muted-foreground">
+                    — connect Zoho on the Sales page
+                  </span>
+                )}
+              </label>
             )}
-          </label>
-        )}
-        <p className="text-xs text-muted-foreground">
-          Several different products on one bill, or shipping charges? Use{" "}
-          <Link to="/receive" className="font-semibold text-primary">
-            Receive
-          </Link>{" "}
-          — it handles many items, charges and bill photos.
-        </p>
-      </Card>
+            <p className="text-xs text-muted-foreground">
+              Several different products on one bill, or shipping charges? Use{" "}
+              <Link to="/receive" className="font-semibold text-primary">
+                Receive
+              </Link>{" "}
+              — it handles many items, charges and bill photos.
+            </p>
+          </Card>
+        </>
+      )}
 
       <div className="panel sticky bottom-20 z-10 flex flex-wrap items-center justify-between gap-3 p-3 lg:bottom-3">
         <span className="text-xs text-muted-foreground">
           <b className="block text-base tabular-nums text-foreground">
             {rows.length} product{rows.length === 1 ? "" : "s"} · {units} in stock
-            {quick ? " · goes live now" : ` · ${inr(value)} at cost`}
+            {quick || photosMode ? " · goes live now" : ` · ${inr(value)} at cost`}
           </b>
           {headErr ||
             (allErr.length
@@ -1367,7 +1726,7 @@ function AddProductPage() {
           >
             {busy
               ? "Adding…"
-              : `${quick ? "Go live with" : "Add"} ${rows.length === 1 ? "product" : `${rows.length} products`}`}
+              : `${quick || photosMode ? "Go live with" : "Add"} ${rows.length === 1 ? "product" : `${rows.length} products`}`}
           </Button>
         </span>
       </div>

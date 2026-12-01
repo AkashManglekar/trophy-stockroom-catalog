@@ -19,7 +19,8 @@ export type QuoteItem = {
   name: string;
   size: string;
   qty: number;
-  price: number;
+  /** null = contact for price. */
+  price: number | null;
 };
 
 const clip = (v: unknown, n: number) =>
@@ -50,14 +51,15 @@ export const submitQuote = createServerFn({ method: "POST" })
     if (ce) throw new Error("Couldn't send right now — please try again or WhatsApp us");
     const bySku = new Map<string, QuoteItem>();
     for (const r of cat ?? [])
-      for (const v of (r.variants as { sku: string; label: string; price: number }[] | null) ?? [])
+      for (const v of (r.variants as
+        { sku: string; label: string; price: number | null }[] | null) ?? [])
         bySku.set(v.sku, {
           sku: v.sku,
           code: r.code,
           name: r.name,
           size: v.label ?? "",
           qty: 0,
-          price: Number(v.price),
+          price: v.price == null ? null : Number(v.price),
         });
     const items = wanted
       .map((w) => {
@@ -67,7 +69,7 @@ export const submitQuote = createServerFn({ method: "POST" })
       .filter((x): x is QuoteItem => !!x);
     if (!items.length)
       throw new Error("Those items are no longer in the catalogue — please refresh");
-    const total = Math.round(items.reduce((a, i) => a + i.qty * i.price, 0));
+    const total = Math.round(items.reduce((a, i) => a + i.qty * (i.price ?? 0), 0));
     const needed = clip(data.needed_by, 10);
     const { data: row, error } = await supabaseAdmin
       .from("quote_requests")

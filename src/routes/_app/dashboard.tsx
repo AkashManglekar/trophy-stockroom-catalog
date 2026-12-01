@@ -213,7 +213,9 @@ function Dashboard() {
   ]);
 
   const toOrder = useOrderNextCount(activeProducts, ref.data);
-  const pending = activeProducts.filter((p) => pendingDetails(p, ref.data!).length > 0);
+  const pending = activeProducts.filter(
+    (p) => pendingDetails(p, ref.data!, families.data ?? []).length > 0,
+  );
   if (!ref.data || products.isLoading) return <Empty>Loading…</Empty>;
   const ch = pctChange(d.sThis, d.sPrev);
   const fam = families.data ?? [];
@@ -246,8 +248,8 @@ function Dashboard() {
               {pending.length} {pending.length === 1 ? "size is" : "sizes are"} live with details
               pending
             </b>{" "}
-            — vendor, cost and purchase date still to add (
-            {pending.reduce((a, p) => a + p.stock, 0)} units not in stock value or margin yet).
+            — name, price, vendor or cost still to add ({pending.reduce((a, p) => a + p.stock, 0)}{" "}
+            units not in stock value or margin yet).
           </span>
           <span className="font-semibold text-primary">Complete details →</span>
         </Link>

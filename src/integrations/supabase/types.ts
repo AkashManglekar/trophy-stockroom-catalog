@@ -307,6 +307,7 @@ export type Database = {
           id: string
           internal: boolean
           mat: string
+          name_pending: boolean
           sport: string
           type: string
         }
@@ -318,6 +319,7 @@ export type Database = {
           id?: string
           internal?: boolean
           mat: string
+          name_pending?: boolean
           sport: string
           type: string
         }
@@ -329,6 +331,7 @@ export type Database = {
           id?: string
           internal?: boolean
           mat?: string
+          name_pending?: boolean
           sport?: string
           type?: string
         }
@@ -513,6 +516,7 @@ export type Database = {
           preferred_vendor_id: string | null
           prefix: string
           price_mode: string
+          price_on_request: boolean
           price_rule: string | null
           price_value: number | null
           reorder_point: number | null
@@ -552,6 +556,7 @@ export type Database = {
           preferred_vendor_id?: string | null
           prefix: string
           price_mode?: string
+          price_on_request?: boolean
           price_rule?: string | null
           price_value?: number | null
           reorder_point?: number | null
@@ -591,6 +596,7 @@ export type Database = {
           preferred_vendor_id?: string | null
           prefix?: string
           price_mode?: string
+          price_on_request?: boolean
           price_rule?: string | null
           price_value?: number | null
           reorder_point?: number | null
@@ -1504,6 +1510,7 @@ export type Database = {
       can_edit: { Args: never; Returns: boolean }
       can_publish: { Args: never; Returns: boolean }
       clear_samples: { Args: never; Returns: string[] }
+      set_placeholder_name: { Args: { p_family: string }; Returns: string }
       complete_purchase_details: {
         Args: {
           p_cost: number

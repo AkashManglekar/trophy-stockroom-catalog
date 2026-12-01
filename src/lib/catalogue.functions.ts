@@ -9,16 +9,17 @@ export type CatalogueVariant = {
   colour: string;
   /** This variant's own main photo, when it has one. */
   photo: string | null;
-  price: number;
+  /** null = "Contact for price" (customised, or not priced yet). */
+  price: number | null;
   sku: string;
 };
 export type CatalogueItem = {
   /** Design code, shared by all sizes. */
   code: string;
   name: string;
-  /** Lowest price across sizes. */
-  price: number;
-  maxPrice: number;
+  /** Lowest price across sizes; null when none has a price ("Contact for price"). */
+  price: number | null;
+  maxPrice: number | null;
   /** Sizes (and finishes) with their prices, smallest first. */
   variants: CatalogueVariant[];
   description: string;
@@ -50,15 +51,17 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
           size: String(v.size ?? v.label ?? ""),
           colour: String(v.colour ?? ""),
           photo: v.photo ? `/media/${v.photo}` : null,
-          price: Number(v.price),
+          price: v.price == null ? null : Number(v.price),
           sku: String(v.sku ?? ""),
         }));
-        const prices = variants.map((v) => v.price).filter((n) => Number.isFinite(n));
+        const prices = variants
+          .map((v) => v.price)
+          .filter((n): n is number => n != null && Number.isFinite(n));
         return {
           code: r.code,
           name: r.name,
-          price: prices.length ? Math.min(...prices) : Number(r.price),
-          maxPrice: prices.length ? Math.max(...prices) : Number(r.price),
+          price: prices.length ? Math.min(...prices) : null,
+          maxPrice: prices.length ? Math.max(...prices) : null,
           variants,
           description: stripTax(r.description),
           group: r.type_name,

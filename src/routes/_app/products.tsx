@@ -110,7 +110,7 @@ function ProductsPage() {
       .map((p) => ({
         p,
         attn: attentionReasons(p, ref.data!, families.data ?? [], photoMap.get(p.id)?.length ?? 0),
-        pend: pendingDetails(p, ref.data!),
+        pend: pendingDetails(p, ref.data!, families.data ?? []),
       }))
       .filter(({ p, attn, pend }) => {
         const internal = !!families.data?.find((f) => f.id === p.family_id)?.internal;
@@ -250,6 +250,13 @@ function ProductsPage() {
               </Button>
             )}
             {canPublish && (
+              <Button size="sm" variant="outline" className="rounded-full" asChild>
+                <Link to="/products/new" search={{ photos: true }}>
+                  <Plus className="size-4" /> Photos only
+                </Link>
+              </Button>
+            )}
+            {canPublish && (
               <Button
                 size="sm"
                 className="rounded-full"
@@ -300,7 +307,7 @@ function ProductsPage() {
           >
             <option value="">Any status (not archived)</option>
             <option value="ATTN">Needs attention</option>
-            <option value="PENDING">Details pending (vendor / cost)</option>
+            <option value="PENDING">Details pending (name, price, vendor, cost)</option>
             <option value="PUBLIC">On the catalogue</option>
             <option value="INTERNAL">Internal stock</option>
             {PRODUCT_STATUSES.map((s) => (
@@ -328,7 +335,7 @@ function ProductsPage() {
           {pendingCount && search.status !== "PENDING" ? (
             <button onClick={() => set({ status: "PENDING" })}>
               <Pill tone="warn" className="cursor-pointer underline-offset-2 hover:underline">
-                {pendingCount} {pendingCount === 1 ? "size needs" : "sizes need"} vendor / cost
+                {pendingCount} {pendingCount === 1 ? "size needs" : "sizes need"} details
               </Pill>
             </button>
           ) : null}
@@ -720,6 +727,22 @@ function ProductPanel({
     inv("products");
   }
 
+  async function setPriceOnRequest(on: boolean) {
+    const { error } = await supabase
+      .from("products")
+      .update({ price_on_request: on, updated_at: new Date().toISOString() })
+      .eq("family_id", p.family_id);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(
+      on
+        ? "Catalogue shows “Contact for price” for this design"
+        : "Catalogue shows the price again",
+    );
+    await inv("products");
+  }
   async function save(patch: Partial<Product>, msg = "Saved") {
     const next = { ...p, ...patch };
     const pr = priceFor(next, ref_);
@@ -989,7 +1012,14 @@ function ProductPanel({
         </p>
       )}
 
-      <CompletePurchase key={p.id} p={p} siblings={siblings} ref_={ref_} canEdit={canEdit} />
+      <CompletePurchase
+        key={p.id}
+        p={p}
+        siblings={siblings}
+        ref_={ref_}
+        fams={families.data ?? []}
+        canEdit={canEdit}
+      />
 
       <section className="grid gap-2">
         <div className="flex items-center justify-between gap-2">
@@ -1166,6 +1196,19 @@ function ProductPanel({
             </Field>
           )}
         </div>
+        <label className="flex w-fit items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            disabled={ro}
+            checked={p.price_on_request}
+            onChange={(e) => setPriceOnRequest(e.target.checked)}
+          />
+          <span>
+            <b>Contact for price</b> on the catalogue — for customised items. Applies to every size
+            of this design; the price above still guides sales.
+          </span>
+        </label>
       </section>
 
       <section className="grid gap-2" id="stock">

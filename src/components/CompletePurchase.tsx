@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { inr, num, type Product, type RefData } from "@/lib/domain";
+import { inr, num, type Family, type Product, type RefData } from "@/lib/domain";
 import {
   errMsg,
   pendingDetails,
@@ -26,19 +26,21 @@ export function CompletePurchase({
   p,
   siblings,
   ref_,
+  fams,
   canEdit,
 }: {
   p: Product;
   siblings: Product[];
   ref_: RefData;
+  fams: Family[];
   canEdit: boolean;
 }) {
   const vendors = useVendors();
   const inv = useInvalidate();
   const zoho = useQuery({ queryKey: ["zoho-status"], queryFn: () => zohoSyncStatus() });
-  const pending = [p, ...siblings.filter((x) => x.id !== p.id)].filter(
-    (x) => pendingDetails(x, ref_).length > 0,
-  );
+  const needsBuy = (x: Product) =>
+    pendingDetails(x, ref_, fams).some((m) => m === "vendor" || m === "cost");
+  const pending = [p, ...siblings.filter((x) => x.id !== p.id)].filter(needsBuy);
   const [open, setOpen] = useState(false);
   const [vendorId, setVendorId] = useState(p.preferred_vendor_id ?? "");
   const [date, setDate] = useState("");
@@ -51,8 +53,14 @@ export function CompletePurchase({
     ),
   );
   const [busy, setBusy] = useState(false);
-  const missing = pendingDetails(p, ref_);
+  const missing = pendingDetails(p, ref_, fams);
   if (!missing.length) return null;
+  const buyMissing = missing.filter((m) => m === "vendor" || m === "cost");
+  const hints = [
+    missing.includes("name") && "name → Details: Design name",
+    missing.includes("size") && "size, colour, material → Edit details",
+    missing.includes("price") && "price → Pricing: Fixed MRP, or tick Contact for price",
+  ].filter(Boolean) as string[];
 
   const rowOf = (id: string): Row => rows[id] ?? { cost: "", vcode: "" };
   const upd = (id: string, patch: Partial<Row>) =>
@@ -114,11 +122,21 @@ export function CompletePurchase({
             Details pending
           </h4>
           <p className="text-sm">
-            Live on the catalogue at {inr(p.mrp)}. Still missing: <b>{missing.join(" and ")}</b>
-            {pending.length > 1 ? ` (${pending.length} sizes of this design)` : ""}.
+            Live on the catalogue
+            {p.price_on_request || !(Number(p.mrp) > 0)
+              ? " as “Contact for price”"
+              : ` at ${inr(p.mrp)}`}
+            . Still missing: <b>{missing.join(", ").replace(/, ([^,]*)$/, " and $1")}</b>
+            {buyMissing.length && pending.length > 1
+              ? ` (vendor / cost for ${pending.length} sizes of this design)`
+              : ""}
+            .
           </p>
+          {hints.length > 0 && (
+            <p className="text-xs text-muted-foreground">Fill in: {hints.join(" · ")}</p>
+          )}
         </div>
-        {canEdit && !open && (
+        {canEdit && !open && buyMissing.length > 0 && (
           <Button size="sm" className="rounded-full" onClick={() => setOpen(true)}>
             Add purchase details
           </Button>

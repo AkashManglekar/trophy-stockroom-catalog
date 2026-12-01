@@ -145,6 +145,33 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
     ),
   },
   {
+    id: "photolisting",
+    title: "Put products on the catalogue from photos alone",
+    body: (
+      <Ul>
+        <li>
+          Products → <b>Photos only</b>: pick the division and type, then choose photos (many at
+          once, or take them). Each photo becomes its own product with a new code.
+        </li>
+        <li>
+          Name, price, stock and vendor's code are optional on each card. No name shows as “Cup
+          Trophy TC-1023” until it's named; no price shows <b>Contact for price</b> on the
+          catalogue. Use “+ photo” on a card for more angles.
+        </li>
+        <li>
+          They're tagged <b>details pending</b> (name, size, price, vendor, cost). Fill in later:
+          name under Details, size / colour / material with Edit details, price under Pricing,
+          vendor and cost with Add purchase details.
+        </li>
+        <li>
+          <b>Contact for price</b> for customised items: tick it when adding, or on the product page
+          under Pricing (it applies to every size of the design). The catalogue shows “Contact for
+          price” and customers can still send an enquiry.
+        </li>
+      </Ul>
+    ),
+  },
+  {
     id: "quickadd",
     title: "Go live now, add vendor & cost later",
     body: (

@@ -52,6 +52,8 @@ export type PlanCtx = {
   vendors?: Vendor[] | undefined;
   /** Quick add: new products may go live without a cost (the selling price is typed instead). */
   allowNoCost?: boolean | undefined;
+  /** Photo listings: sized types may go live before the size is known (filled in later). */
+  allowNoSize?: boolean | undefined;
 };
 
 export function findMatch(
@@ -158,7 +160,7 @@ export function planDraft(d: Draft, ctx: PlanCtx): Record<string, LinePlan> {
     if (!c.finish) P.errors.push("finish / colour");
     const unit = type?.size_unit ?? "none";
     const size = type ? normaliseSize(c.size, unit) : "";
-    if (type && unit !== "none" && !size) P.errors.push("size");
+    if (type && unit !== "none" && !size && !ctx.allowNoSize) P.errors.push("size");
     if (type && unit === "size" && size && !ref.sizes.some((s) => s.code === size))
       P.errors.push("size from the list");
     if (P.errors.length || !div || !type) return;
