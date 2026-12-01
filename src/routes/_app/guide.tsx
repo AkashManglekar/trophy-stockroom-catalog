@@ -156,6 +156,21 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
           the catalogue straight away.
         </li>
         <li>
+          <b>Photos first</b> if you like: the Photos card at the top takes pictures before anything
+          else. Pick a size or colour only when the photo shows that one. No photo? Go live anyway
+          and add one later.
+        </li>
+        <li>
+          <b>Duplicate check:</b> if a vendor's code is already on a product (as a vendor's code, a
+          code it's known by, or its product code), the row turns red and shows that product. Add
+          stock to it instead, or tick "It's a different product" to add it anyway.
+        </li>
+        <li>
+          <b>Save draft</b> keeps the form half-done, with its photos, and clears it for the next
+          product. Anyone can open it later from <b>Saved drafts</b> on Add product (Products shows
+          how many are waiting). Drafts aren't on the catalogue until they go live.
+        </li>
+        <li>
           Until the vendor and cost are added, the product is tagged <b>details pending</b>: a
           dashed amber outline on Products, a banner on the Dashboard, and Products → Status →{" "}
           <b>Details pending</b> lists them all.

@@ -20,6 +20,7 @@ import {
   type ProductSource,
   type ReorderFlag,
   type BillDraft,
+  type ProductDraft,
   type StockIssue,
   type Vendor,
   type VendorCode,
@@ -141,6 +142,22 @@ export const useBillDrafts = (enabled = true) =>
           .from("bill_drafts")
           .select(
             "id,vendor_name,bill_no,bill_date,line_count,value,note,created_by,created_by_email,created_at,updated_at,updated_by_email",
+          )
+          .order("updated_at", { ascending: false }),
+      ),
+  });
+/** Add-product forms saved half-done (without their full contents). */
+export const useProductDrafts = (enabled = true) =>
+  useQuery({
+    queryKey: ["product_drafts"],
+    staleTime: STALE,
+    enabled,
+    queryFn: () =>
+      all<Omit<ProductDraft, "data">>(
+        supabase
+          .from("product_drafts")
+          .select(
+            "id,title,mode,row_count,units,vendor_codes,photo_paths,note,created_by,created_by_email,created_at,updated_at,updated_by_email",
           )
           .order("updated_at", { ascending: false }),
       ),

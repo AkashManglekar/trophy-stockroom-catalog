@@ -36,6 +36,7 @@ import {
   attentionReasons,
   errMsg,
   pendingDetails,
+  useProductDrafts,
   priceFor,
   useAdjustments,
   useBills,
@@ -94,7 +95,8 @@ function ProductsPage() {
     nav({ search: (s: Search) => ({ ...s, ...patch }), replace: true });
   const ref = useRefData();
   const products = useProducts();
-  const { canPublish } = useAuth();
+  const { canPublish, canContribute } = useAuth();
+  const productDrafts = useProductDrafts(canContribute);
   const [bulk, setBulk] = useState(false);
   const families = useFamilies();
   const vendors = useVendors();
@@ -211,6 +213,7 @@ function ProductsPage() {
   const low = rows.filter(({ attn }) => attn.includes("low stock")).length;
   const noPhoto = rows.filter(({ attn }) => attn.includes("photo")).length;
   const pendingCount = rows.filter(({ pend }) => pend.length > 0).length;
+  const savedDrafts = productDrafts.data?.length ?? 0;
   const archived = (products.data ?? []).filter((p) => p.status === "Archived").length;
   const internalCount = (families.data ?? []).filter(
     (f) =>
@@ -315,6 +318,13 @@ function ProductsPage() {
           <Pill>stock value {inr(Math.round(stockValue))}</Pill>
           {low ? <Pill tone="warn">{low} at or below reorder</Pill> : null}
           {noPhoto ? <Pill>{noPhoto} without photos</Pill> : null}
+          {savedDrafts ? (
+            <Link to="/products/new" search={{}}>
+              <Pill tone="info" className="cursor-pointer underline-offset-2 hover:underline">
+                {savedDrafts} saved draft{savedDrafts === 1 ? "" : "s"} — not live yet
+              </Pill>
+            </Link>
+          ) : null}
           {pendingCount && search.status !== "PENDING" ? (
             <button onClick={() => set({ status: "PENDING" })}>
               <Pill tone="warn" className="cursor-pointer underline-offset-2 hover:underline">

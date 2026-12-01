@@ -20,6 +20,7 @@ export type QuoteRequest = Tables<"quote_requests">;
 export type ProductSource = Tables<"product_sources">;
 export type ReorderFlag = Tables<"reorder_flags">;
 export type BillDraft = Tables<"bill_drafts">;
+export type ProductDraft = Tables<"product_drafts">;
 export type StockIssue = Tables<"stock_issues">;
 /** Why internal stock is handed out (issue register). */
 export const ISSUE_PURPOSES = [

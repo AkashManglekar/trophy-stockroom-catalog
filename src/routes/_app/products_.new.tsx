@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Save, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { AWARD_CLASSES, inr, num, pct, today, type Product } from "@/lib/domain";
@@ -12,6 +12,7 @@ import {
   useFamilies,
   useInvalidate,
   usePhotoMap,
+  useProductDrafts,
   useProducts,
   useRefData,
   useSources,
@@ -38,6 +39,18 @@ import {
   TextInput,
 } from "@/components/kit";
 import { PhotoButtons } from "@/components/photos";
+import { CodeHits, FormPhotos, SavedProductDrafts } from "@/components/AddProductParts";
+import {
+  deleteProductDraft,
+  findCodeHits,
+  removeUnusedPhotos,
+  loadProductDraft,
+  saveProductDraft,
+  type AddForm,
+  type AddRow,
+  type FormPhoto,
+} from "@/lib/product-drafts";
+import { photoUrl, uploadProductPhotos } from "@/lib/photos";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -45,22 +58,15 @@ export const Route = createFileRoute("/_app/products_/new")({
   head: () => ({ meta: [{ title: "Add product · Sportagon Stockroom" }] }),
   validateSearch: (
     s: Record<string, unknown>,
-  ): { family?: string | undefined; quick?: boolean | undefined } => ({
+  ): { family?: string | undefined; quick?: boolean | undefined; draft?: string | undefined } => ({
     family: typeof s["family"] === "string" ? s["family"] : undefined,
+    draft: typeof s["draft"] === "string" ? s["draft"] : undefined,
     quick: s["quick"] === true || s["quick"] === "1" || s["quick"] === 1 ? true : undefined,
   }),
   component: AddProductPage,
 });
 
-type Row = {
-  id: string;
-  size: string;
-  finish: string;
-  qty: string;
-  cost: string;
-  mrp: string;
-  vitem: string;
-};
+type Row = AddRow;
 const uid = () => Math.random().toString(36).slice(2, 10);
 const blankRow = (o: Partial<Row> = {}): Row => ({
   id: uid(),
@@ -81,7 +87,7 @@ type Created = {
 };
 
 function AddProductPage() {
-  const { canPublish, canContribute } = useAuth();
+  const { canPublish, canContribute, email } = useAuth();
   const search = Route.useSearch();
   const nav = useNavigate();
   const ref = useRefData();
@@ -135,6 +141,13 @@ function AddProductPage() {
   const [custom, setCustom] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Created[] | null>(null);
+  // ---- photos & drafts ----
+  const [photos, setPhotos] = useState<FormPhoto[]>([]);
+  const [draftId, setDraftId] = useState<string | undefined>(undefined);
+  const [savedPaths, setSavedPaths] = useState<string[]>([]);
+  const [draftBusy, setDraftBusy] = useState("");
+  const [photosAdded, setPhotosAdded] = useState(0);
+  const drafts = useProductDrafts(canContribute);
 
   const fams = useMemo(() => families.data ?? [], [families.data]);
   const fam = famId ? fams.find((f) => f.id === famId) : undefined;
@@ -221,6 +234,167 @@ function AddProductPage() {
   ]);
   const plans = useMemo(() => (ctx ? planDraft(draft, ctx) : {}), [draft, ctx]);
 
+  // Vendor's code already used somewhere (a product, a saved draft, another row)?
+  const hits = useMemo(
+    () =>
+      Object.fromEntries(
+        rows.map((row, i) => [
+          row.id,
+          findCodeHits(row.vitem, i, {
+            rows,
+            products: products.data ?? [],
+            vendorCodes: vcodes.data ?? [],
+            vendors: vendors.data ?? [],
+            drafts: drafts.data ?? [],
+            draftId,
+          }),
+        ]),
+      ),
+    [rows, products.data, vcodes.data, vendors.data, drafts.data, draftId],
+  );
+
+  // ---- drafts ----
+  const formNow = (): Omit<AddForm, "photos"> => ({
+    how,
+    famId,
+    div,
+    type,
+    mat,
+    sport,
+    designName,
+    description,
+    internal,
+    rows,
+    defCost,
+    vendorId,
+    refNo,
+    date,
+    gst,
+    location,
+    reorder,
+    award,
+    custom,
+    toZoho,
+  });
+  function loadForm(f: Partial<AddForm>) {
+    setHow(f.how ?? "quick");
+    setFamId(f.famId ?? "");
+    setFamQ("");
+    setDiv(f.div ?? "");
+    setType(f.type ?? "");
+    setMat(f.mat ?? "");
+    setSport(f.sport ?? "GEN");
+    setDesignName(f.designName ?? "");
+    setDescription(f.description ?? "");
+    setInternal(!!f.internal);
+    setRows(f.rows?.length ? f.rows : [blankRow()]);
+    setDefCost(f.defCost ?? "");
+    setVendorId(f.vendorId ?? "");
+    setRefNo(f.refNo ?? "");
+    setDate(f.date || today());
+    setGst(f.gst ?? "");
+    setLocation(f.location ?? "");
+    setReorder(f.reorder ?? "");
+    setAward(f.award ?? "");
+    setCustom(!!f.custom);
+    setToZoho(f.toZoho ?? true);
+    setPhotos(
+      (f.photos ?? []).map((p) => ({
+        id: crypto.randomUUID(),
+        path: p.path,
+        url: photoUrl(p.path) ?? "",
+        row: p.row,
+      })),
+    );
+  }
+  function resetForm() {
+    loadForm({ how });
+    setDraftId(undefined);
+    setSavedPaths([]);
+  }
+  const fam0 = famId ? fams.find((f) => f.id === famId) : undefined;
+  const draftTitle = (fam0?.design_name ?? designName.trim()) || "";
+  const hasWork =
+    !!famId ||
+    !!designName.trim() ||
+    photos.length > 0 ||
+    rows.some((x) => x.size || x.qty || x.mrp || x.cost || x.vitem);
+
+  async function saveDraft(opts: { reset: boolean }) {
+    const res = await saveProductDraft({
+      id: draftId,
+      form: formNow(),
+      photos,
+      title: draftTitle,
+      email,
+      previousPaths: savedPaths,
+    });
+    await inv("product_drafts");
+    if (opts.reset) resetForm();
+    else {
+      setDraftId(res.id);
+      setPhotos(res.photos);
+      setSavedPaths(res.photos.map((p) => p.path!));
+    }
+    return res.id;
+  }
+  async function onSaveDraft() {
+    setDraftBusy("save");
+    try {
+      await saveDraft({ reset: true });
+      toast.success("Saved to drafts — open it from Saved drafts any time");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setDraftBusy("");
+    }
+  }
+  async function openDraft(id: string) {
+    setDraftBusy(id);
+    try {
+      if (hasWork && draftId !== id) {
+        await saveDraft({ reset: false });
+        toast.success("What you were on is saved in drafts");
+      }
+      const f = await loadProductDraft(id);
+      loadForm(f);
+      setDraftId(id);
+      setSavedPaths((f.photos ?? []).map((p) => p.path));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setDraftBusy("");
+    }
+  }
+  async function removeDraft(id: string, label: string) {
+    if (!confirm(`Delete the draft ${label} and its photos? This can't be undone.`)) return;
+    setDraftBusy(id);
+    try {
+      await deleteProductDraft(id);
+      if (draftId === id) {
+        setDraftId(undefined);
+        setSavedPaths([]);
+        setPhotos((ps) => ps.filter((p) => !p.path));
+      }
+      toast.success("Draft deleted");
+      await inv("product_drafts");
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setDraftBusy("");
+    }
+  }
+  // Opened from a link to one draft (?draft=…).
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !search.draft || !r) return;
+    opened.current = true;
+    void openDraft(search.draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.draft, r]);
+
   if (!r || products.isLoading) return <Empty>Loading…</Empty>;
   if (!canPublish)
     return (
@@ -245,9 +419,13 @@ function AddProductPage() {
     setRows((rs) => rs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   // Quick add: no cost yet, so the selling price (MRP) has to be typed instead.
   const errorsOf = (id: string) => {
-    const e = (plans[id] as LinePlan | undefined)?.errors ?? [];
-    if (!quick) return e;
     const row = rows.find((x) => x.id === id);
+    const dup =
+      !row?.dupOk && (hits[id] ?? []).some((h) => h.kind === "product")
+        ? ["possible duplicate (vendor code)"]
+        : [];
+    const e = [...((plans[id] as LinePlan | undefined)?.errors ?? []), ...dup];
+    if (!quick) return e;
     return [
       ...e.filter((x) => x !== "unit cost"),
       ...((num(row?.mrp ?? "") ?? 0) > 0 ? [] : ["selling price (MRP)"]),
@@ -412,7 +590,58 @@ function AddProductPage() {
         }
         if (Object.keys(patch).length) await supabase.from("products").update(patch).eq("id", p.id);
       }
-      await inv("products", "families", "vendor_codes", "receipts", "counters");
+      // Photos picked on the form: each goes on the size it shows ("All sizes" → the first size;
+      // the other sizes of the design share it).
+      let added = 0;
+      try {
+        const first = rows[0]!.id;
+        for (const c of res.created) {
+          const row = rows[c.line_no - 1];
+          if (!row) continue;
+          const mine = photos.filter(
+            (ph) => (ph.row && rows.some((x) => x.id === ph.row) ? ph.row : first) === row.id,
+          );
+          let n = 0;
+          for (const ph of mine.filter((x) => x.path)) {
+            const ins = await supabase.from("product_photos").insert({
+              product_id: c.product_id,
+              url: ph.path!,
+              path: ph.path!,
+              is_main: n === 0,
+              sort: n,
+            });
+            if (ins.error) throw new Error(ins.error.message);
+            n++;
+          }
+          const files = mine.filter((x) => !x.path && x.file).map((x) => x.file!);
+          if (files.length) n += await uploadProductPhotos(c.product_id, files, n);
+          added += n;
+        }
+      } catch (e) {
+        toast.warning(
+          `Product added, but a photo didn't upload: ${errMsg(e)} — add it on the next screen`,
+        );
+      }
+      // Went live from a draft: the draft is done (its photos now belong to the products).
+      if (draftId) {
+        await deleteProductDraft(draftId, true).catch(() => undefined);
+        await removeUnusedPhotos(
+          savedPaths.filter((p) => !photos.some((ph) => ph.path === p)),
+        ).catch(() => undefined);
+      }
+      setPhotosAdded(added);
+      setDraftId(undefined);
+      setSavedPaths([]);
+      setPhotos([]);
+      await inv(
+        "products",
+        "families",
+        "vendor_codes",
+        "receipts",
+        "counters",
+        "photos",
+        "product_drafts",
+      );
       toast.success(
         `${res.created.length} product${res.created.length === 1 ? "" : "s"} added` +
           (how === "bill"
@@ -448,9 +677,14 @@ function AddProductPage() {
         <PageHead
           title={quick ? "Product is live" : "Product added"}
           lede={
-            quick
-              ? "Add a photo now — one photo covers every size of the design. It shows on the catalogue straight away; the team adds vendor and cost later (Products → Status: Details pending)."
-              : "Add photos now so staff and customers can recognise it."
+            (photosAdded
+              ? `${photosAdded} photo${photosAdded === 1 ? "" : "s"} added — every size of the design shows ${photosAdded === 1 ? "it" : "them"}. `
+              : quick
+                ? "Add a photo now — one photo covers every size of the design. "
+                : "Add photos now so staff and customers can recognise it. ") +
+            (quick
+              ? "It's on the catalogue straight away; the team adds vendor and cost later (Products → Status: Details pending)."
+              : "")
           }
         />
         <Card className="border-success">
@@ -491,10 +725,7 @@ function AddProductPage() {
               className="rounded-full"
               onClick={() => {
                 setDone(null);
-                setRows([blankRow()]);
-                setFamId("");
-                setDesignName("");
-                setDescription("");
+                resetForm();
               }}
             >
               <Plus className="size-4" /> Add another product
@@ -543,6 +774,14 @@ function AddProductPage() {
         }
       />
 
+      <SavedProductDrafts
+        drafts={drafts.data ?? []}
+        openId={draftId}
+        busy={draftBusy}
+        onOpen={openDraft}
+        onDelete={removeDraft}
+      />
+
       <Card>
         <CardTitle>How are you adding it?</CardTitle>
         <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="How it came in">
@@ -581,6 +820,20 @@ function AddProductPage() {
           ))}
         </div>
       </Card>
+
+      <FormPhotos
+        photos={photos}
+        setPhotos={setPhotos}
+        rows={rows}
+        rowLabel={(row, i) =>
+          [
+            row.size && unit !== "none" ? `${row.size}${unit === "size" ? "" : unit}` : "",
+            r.finishes.find((x) => x.code === row.finish)?.name ?? "",
+          ]
+            .filter(Boolean)
+            .join(" · ") || `Row ${i + 1}`
+        }
+      />
 
       <Card>
         <CardTitle>1 · What is it?</CardTitle>
@@ -856,7 +1109,7 @@ function AddProductPage() {
                       <Field label={quick ? "Vendor's code" : "Vendor's code (optional)"}>
                         <TextInput
                           value={row.vitem}
-                          onChange={(e) => upd(row.id, { vitem: e.target.value })}
+                          onChange={(e) => upd(row.id, { vitem: e.target.value, dupOk: false })}
                         />
                       </Field>
                       <Button
@@ -895,6 +1148,13 @@ function AddProductPage() {
                           </Pill>
                         ))}
                     </div>
+                    <CodeHits
+                      hits={hits[row.id] ?? []}
+                      code={row.vitem}
+                      ref_={r}
+                      dupOk={!!row.dupOk}
+                      setDupOk={(v) => upd(row.id, { dupOk: v })}
+                    />
                   </div>
                 );
               })}
@@ -1090,15 +1350,26 @@ function AddProductPage() {
               ? `${allErr.length} thing${allErr.length === 1 ? "" : "s"} to fix above`
               : "Ready to add")}
         </span>
-        <Button
-          className="rounded-full font-bold uppercase"
-          disabled={busy || !!headErr || allErr.length > 0}
-          onClick={save}
-        >
-          {busy
-            ? "Adding…"
-            : `${quick ? "Go live with" : "Add"} ${rows.length === 1 ? "product" : `${rows.length} products`}`}
-        </Button>
+        <span className="flex flex-wrap items-center gap-2">
+          {draftId && <Pill tone="info">editing a saved draft</Pill>}
+          <Button
+            variant="outline"
+            className="rounded-full"
+            disabled={busy || !!draftBusy || !hasWork}
+            onClick={onSaveDraft}
+          >
+            <Save className="size-4" /> {draftBusy === "save" ? "Saving…" : "Save draft"}
+          </Button>
+          <Button
+            className="rounded-full font-bold uppercase"
+            disabled={busy || !!draftBusy || !!headErr || allErr.length > 0}
+            onClick={save}
+          >
+            {busy
+              ? "Adding…"
+              : `${quick ? "Go live with" : "Add"} ${rows.length === 1 ? "product" : `${rows.length} products`}`}
+          </Button>
+        </span>
       </div>
     </>
   );

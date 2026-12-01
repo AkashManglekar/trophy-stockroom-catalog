@@ -397,6 +397,57 @@ export type Database = {
         }
         Relationships: []
       }
+      product_drafts: {
+        Row: {
+          created_at: string
+          created_by: string
+          created_by_email: string | null
+          data: Json
+          id: string
+          mode: string
+          note: string | null
+          photo_paths: string[]
+          row_count: number
+          title: string | null
+          units: number
+          updated_at: string
+          updated_by_email: string | null
+          vendor_codes: string[]
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          created_by_email?: string | null
+          data: Json
+          id?: string
+          mode?: string
+          note?: string | null
+          photo_paths?: string[]
+          row_count?: number
+          title?: string | null
+          units?: number
+          updated_at?: string
+          updated_by_email?: string | null
+          vendor_codes?: string[]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          created_by_email?: string | null
+          data?: Json
+          id?: string
+          mode?: string
+          note?: string | null
+          photo_paths?: string[]
+          row_count?: number
+          title?: string | null
+          units?: number
+          updated_at?: string
+          updated_by_email?: string | null
+          vendor_codes?: string[]
+        }
+        Relationships: []
+      }
       product_photos: {
         Row: {
           created_at: string | null
