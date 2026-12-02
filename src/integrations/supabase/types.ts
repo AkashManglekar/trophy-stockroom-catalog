@@ -1527,11 +1527,14 @@ export type Database = {
       get_catalogue: {
         Args: never
         Returns: {
+          added_at: string
           code: string
           description: string
+          material: string | null
           name: string
           photos: string[]
           price: number
+          sport: string | null
           type_name: string
           variants: Json
         }[]

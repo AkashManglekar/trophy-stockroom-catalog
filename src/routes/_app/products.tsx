@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Archive,
@@ -67,13 +67,39 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { publicCatalogueUrl } from "@/lib/hosts";
 import { GST_RATES } from "@/lib/gst";
+import { Pager, pageCount } from "@/components/Pager";
 
 type Search = {
   q?: string | undefined;
   div?: string | undefined;
+  type?: string | undefined;
   status?: string | undefined;
+  vendor?: string | undefined;
+  stock?: "in" | "out" | "low" | undefined;
+  photo?: "with" | "without" | undefined;
+  pmin?: number | undefined;
+  pmax?: number | undefined;
+  sort?: string | undefined;
+  page?: number | undefined;
   view?: "grid" | "list" | undefined;
   sel?: string | undefined;
+};
+
+const SORTS = [
+  ["", "Code"],
+  ["name", "Name A–Z"],
+  ["price-asc", "Price: low to high"],
+  ["price-desc", "Price: high to low"],
+  ["stock-desc", "Most stock"],
+  ["stock-asc", "Least stock"],
+  ["new", "Newest first"],
+  ["updated", "Recently updated"],
+] as const;
+const PAGE_SIZE = { grid: 24, list: 50 };
+const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+const posNum = (v: unknown) => {
+  const n = Number(v);
+  return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 ? n : undefined;
 };
 
 export const Route = createFileRoute("/_app/products")({
@@ -81,7 +107,16 @@ export const Route = createFileRoute("/_app/products")({
   validateSearch: (s: Record<string, unknown>): Search => ({
     q: typeof s["q"] === "string" ? s["q"] : undefined,
     div: typeof s["div"] === "string" ? s["div"] : undefined,
+    type: str(s["type"]),
     status: typeof s["status"] === "string" ? s["status"] : undefined,
+    vendor: str(s["vendor"]),
+    stock:
+      s["stock"] === "in" || s["stock"] === "out" || s["stock"] === "low" ? s["stock"] : undefined,
+    photo: s["photo"] === "with" || s["photo"] === "without" ? s["photo"] : undefined,
+    pmin: posNum(s["pmin"]),
+    pmax: posNum(s["pmax"]),
+    sort: str(s["sort"]),
+    page: (posNum(s["page"]) ?? 0) > 1 ? Math.floor(Number(s["page"])) : undefined,
     view: s["view"] === "list" ? "list" : undefined,
     sel: typeof s["sel"] === "string" ? s["sel"] : undefined,
   }),
@@ -92,7 +127,17 @@ function ProductsPage() {
   const search = Route.useSearch();
   const nav = Route.useNavigate();
   const set = (patch: Partial<Search>) =>
-    nav({ search: (s: Search) => ({ ...s, ...patch }), replace: true });
+    nav({
+      search: (s: Search) => ({
+        ...s,
+        // A new filter or sort starts from the first page.
+        ...(Object.keys(patch).some((k) => k !== "sel" && k !== "page" && k !== "view")
+          ? { page: undefined }
+          : {}),
+        ...patch,
+      }),
+      replace: true,
+    });
   const ref = useRefData();
   const products = useProducts();
   const { canPublish, canContribute } = useAuth();
@@ -115,8 +160,24 @@ function ProductsPage() {
       .filter(({ p, attn, pend }) => {
         const internal = !!families.data?.find((f) => f.id === p.family_id)?.internal;
         const shown = !HIDDEN_STATUSES.includes(p.status);
+        const price = Number(p.mrp) > 0 ? Number(p.mrp) : null;
+        const nPhotos = photoMap.get(p.id)?.length ?? 0;
         return (
           (!search.div || p.div === search.div) &&
+          (!search.type || p.type === search.type) &&
+          (!search.vendor ||
+            (search.vendor === "none"
+              ? !p.preferred_vendor_id
+              : p.preferred_vendor_id === search.vendor)) &&
+          (!search.stock ||
+            (search.stock === "in"
+              ? p.stock > 0
+              : search.stock === "out"
+                ? p.stock <= 0
+                : attn.includes("low stock"))) &&
+          (!search.photo || (search.photo === "with" ? nPhotos > 0 : nPhotos === 0)) &&
+          (search.pmin === undefined || (price != null && price >= search.pmin)) &&
+          (search.pmax === undefined || (price != null && price <= search.pmax)) &&
           (!search.status
             ? shown
             : search.status === "ATTN"
@@ -155,7 +216,13 @@ function ProductsPage() {
     vendors.data,
     qLocal,
     search.div,
+    search.type,
     search.status,
+    search.vendor,
+    search.stock,
+    search.photo,
+    search.pmin,
+    search.pmax,
   ]);
 
   // One listing per design: sizes (and finishes) of the same design share its product code.
@@ -192,11 +259,64 @@ function ProductsPage() {
           sample: items.some((x) => x.p.is_sample),
           internal: !!fam?.internal,
           byColour: hasManyFinishes(items),
+          created: items.reduce((m, x) => {
+            const c = x.p.created_at ?? "";
+            return c && c < m ? c : m;
+          }, "9999"),
+          updated: items.reduce((m, x) => {
+            const u = x.p.updated_at ?? "";
+            return u > m ? u : m;
+          }, ""),
         };
       })
-      .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
-  }, [rows, families.data, photoMap, ref.data]);
-  const mainPaths = useMemo(() => groups.map((g) => g.photo).filter(Boolean), [groups]);
+      .sort((a, b) => {
+        const byCode = a.code.localeCompare(b.code, undefined, { numeric: true });
+        switch (search.sort) {
+          case "name":
+            return a.name.localeCompare(b.name) || byCode;
+          case "price-asc":
+            return (a.minP ?? Infinity) - (b.minP ?? Infinity) || byCode;
+          case "price-desc":
+            return (b.minP ?? -Infinity) - (a.minP ?? -Infinity) || byCode;
+          case "stock-desc":
+            return b.stock - a.stock || byCode;
+          case "stock-asc":
+            return a.stock - b.stock || byCode;
+          case "new":
+            return b.created.localeCompare(a.created) || byCode;
+          case "updated":
+            return b.updated.localeCompare(a.updated) || byCode;
+          default:
+            return byCode;
+        }
+      });
+  }, [rows, families.data, photoMap, ref.data, search.sort]);
+  const filtersOn = !!(
+    qLocal.trim() ||
+    search.div ||
+    search.type ||
+    search.status ||
+    search.vendor ||
+    search.stock ||
+    search.photo ||
+    search.pmin !== undefined ||
+    search.pmax !== undefined ||
+    search.sort
+  );
+  const pageSize = search.view === "list" ? PAGE_SIZE.list : PAGE_SIZE.grid;
+  const pages = pageCount(groups.length, pageSize);
+  const page = Math.min(search.page ?? 1, pages);
+  const shownGroups = groups.slice((page - 1) * pageSize, page * pageSize);
+  const topRef = useRef<HTMLDivElement>(null);
+  const goPage = (n: number) => {
+    set({ page: n > 1 ? n : undefined });
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const mainPaths = useMemo(
+    () => shownGroups.map((g) => g.photo).filter(Boolean),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groups, page, pageSize],
+  );
   const urls = usePhotoUrls(mainPaths);
   const sel = search.sel ? (products.data ?? []).find((p) => p.id === search.sel) : undefined;
   const siblings = sel
@@ -316,12 +436,122 @@ function ProductsPage() {
           </Select>
         </Field>
       </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[1fr_1fr_150px_150px_100px_100px_1fr]">
+        <Field label="Type">
+          <Select
+            value={search.type ?? ""}
+            onChange={(e) => set({ type: e.target.value || undefined })}
+          >
+            <option value="">All types</option>
+            {ref.data.types
+              .filter((t) => !search.div || t.div === search.div)
+              .map((t) => (
+                <option key={`${t.div}-${t.code}`} value={t.code}>
+                  {t.name}
+                  {search.div ? "" : ` (${t.div})`}
+                </option>
+              ))}
+          </Select>
+        </Field>
+        <Field label="Vendor">
+          <Select
+            value={search.vendor ?? ""}
+            onChange={(e) => set({ vendor: e.target.value || undefined })}
+          >
+            <option value="">Any vendor</option>
+            <option value="none">No vendor yet</option>
+            {(vendors.data ?? [])
+              .filter((v) => v.status !== "Archived")
+              .map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.display_name}
+                </option>
+              ))}
+          </Select>
+        </Field>
+        <Field label="Stock">
+          <Select
+            value={search.stock ?? ""}
+            onChange={(e) => set({ stock: (e.target.value || undefined) as Search["stock"] })}
+          >
+            <option value="">Any</option>
+            <option value="in">In stock</option>
+            <option value="low">Low (reorder)</option>
+            <option value="out">Out of stock</option>
+          </Select>
+        </Field>
+        <Field label="Photos">
+          <Select
+            value={search.photo ?? ""}
+            onChange={(e) => set({ photo: (e.target.value || undefined) as Search["photo"] })}
+          >
+            <option value="">Any</option>
+            <option value="with">With photo</option>
+            <option value="without">No photo</option>
+          </Select>
+        </Field>
+        <Field label="MRP from ₹">
+          <TextInput
+            key={`min-${search.pmin ?? ""}`}
+            inputMode="numeric"
+            defaultValue={search.pmin ?? ""}
+            placeholder="0"
+            onBlur={(e) => {
+              const v = num(e.target.value) ?? undefined;
+              if (v !== search.pmin) set({ pmin: v });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+            }}
+          />
+        </Field>
+        <Field label="to ₹">
+          <TextInput
+            key={`max-${search.pmax ?? ""}`}
+            inputMode="numeric"
+            defaultValue={search.pmax ?? ""}
+            placeholder="any"
+            onBlur={(e) => {
+              const v = num(e.target.value) ?? undefined;
+              if (v !== search.pmax) set({ pmax: v });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+            }}
+          />
+        </Field>
+        <Field label="Sort by">
+          <Select
+            value={search.sort ?? ""}
+            onChange={(e) => set({ sort: e.target.value || undefined })}
+          >
+            {SORTS.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
+        <div ref={topRef} className="flex scroll-mt-24 flex-wrap gap-1.5">
           <Pill>
             {groups.length} {groups.length === 1 ? "product" : "products"} · {rows.length}{" "}
             {rows.length === 1 ? "size" : "sizes"}
+            {pages > 1 ? ` · page ${page} of ${pages}` : ""}
           </Pill>
+          {filtersOn && (
+            <button
+              onClick={() => {
+                setQLocal("");
+                nav({ search: (s: Search) => ({ view: s.view, sel: s.sel }), replace: true });
+              }}
+            >
+              <Pill tone="info" className="cursor-pointer underline-offset-2 hover:underline">
+                Clear filters
+              </Pill>
+            </button>
+          )}
           <Pill>stock value {inr(Math.round(stockValue))}</Pill>
           {low ? <Pill tone="warn">{low} at or below reorder</Pill> : null}
           {noPhoto ? <Pill>{noPhoto} without photos</Pill> : null}
@@ -394,7 +624,7 @@ function ProductsPage() {
             </Empty>
           ) : grid ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {groups.map((g) => {
+              {shownGroups.map((g) => {
                 const url = urls[g.photo];
                 const on = g.items.some((x) => x.p.id === sel?.id);
                 return (
@@ -470,7 +700,7 @@ function ProductsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {groups.map((g) => {
+                  {shownGroups.map((g) => {
                     const on = g.items.some((x) => x.p.id === sel?.id);
                     const statuses = [...new Set(g.items.map((x) => x.p.status))];
                     return (
@@ -529,6 +759,13 @@ function ProductsPage() {
               </table>
             </div>
           )}
+          <Pager
+            page={page}
+            total={groups.length}
+            size={pageSize}
+            onPage={goPage}
+            className="pt-4"
+          />
         </div>
         {sel && (
           <ProductPanel

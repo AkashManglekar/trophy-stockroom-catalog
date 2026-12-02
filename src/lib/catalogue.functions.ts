@@ -24,6 +24,11 @@ export type CatalogueItem = {
   variants: CatalogueVariant[];
   description: string;
   group: string;
+  /** Sport name ("Cricket"), "" when generic. */
+  sport: string;
+  material: string;
+  /** When the design was first listed (ISO). */
+  addedAt: string;
   /** Cached photo addresses (full size). Add `?w=t` for the small copy. */
   photos: string[];
 };
@@ -65,6 +70,9 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
           variants,
           description: stripTax(r.description),
           group: r.type_name,
+          sport: r.sport && r.sport !== "Generic" ? String(r.sport) : "",
+          material: r.material && r.material !== "Not applicable" ? String(r.material) : "",
+          addedAt: String(r.added_at ?? ""),
           photos: (r.photos ?? []).filter(Boolean).map((p) => `/media/${p}`),
         };
       }),

@@ -17,6 +17,35 @@ import { QuoteCart, useQuoteCart } from "@/components/QuoteCart";
 import { LOGO_BLUE, LOGO_MARK, LOGO_WHITE } from "@/lib/domain";
 import { BrandMark } from "@/components/BrandMark";
 import { swatchOf, variantAxes } from "@/lib/variants";
+import { Pager, pageCount } from "@/components/Pager";
+
+const PAGE_SIZE = 24;
+const PRICE_BANDS = [
+  { k: "", label: "Any price" },
+  { k: "u500", label: "Under ₹500", lo: 0, hi: 499.99 },
+  { k: "500-1000", label: "₹500 – ₹1,000", lo: 500, hi: 1000 },
+  { k: "1000-2500", label: "₹1,000 – ₹2,500", lo: 1000.01, hi: 2500 },
+  { k: "2500+", label: "Above ₹2,500", lo: 2500.01, hi: Infinity },
+  { k: "por", label: "Contact for price" },
+] as const;
+const SORTS = [
+  { k: "", label: "Featured" },
+  { k: "price-asc", label: "Price: low to high" },
+  { k: "price-desc", label: "Price: high to low" },
+  { k: "new", label: "Newest first" },
+  { k: "name", label: "Name A–Z" },
+] as const;
+type Filters = { q: string; g: string; sport: string; price: string; sort: string; page: number };
+const NO_FILTERS: Filters = { q: "", g: "", sport: "", price: "", sort: "", page: 1 };
+
+/** Does any size of the item fall in the price band? */
+function inBand(it: CatalogueItem, band: string) {
+  if (!band) return true;
+  if (band === "por") return it.variants.some((v) => v.price == null) || it.price == null;
+  const b = PRICE_BANDS.find((x) => x.k === band);
+  if (!b || !("lo" in b)) return true;
+  return it.variants.some((v) => v.price != null && v.price >= b.lo && v.price <= b.hi);
+}
 
 const SITE = "https://catalogue.sportagon.in";
 const PHONE = "+91 72760 88888";
@@ -66,18 +95,75 @@ const priceText = (n: number | null) => (n == null ? "Contact for price" : inr(n
 
 /** The public trophy catalogue page body (used on catalogue.sportagon.in and /catalogue). */
 export function CatalogueView({ data }: { data: CatalogueData }) {
-  const [q, setQ] = useState("");
-  const [g, setG] = useState("");
+  const [f, setF] = useState<Filters>(NO_FILTERS);
+  const { q, g } = f;
+  const upd = (patch: Partial<Filters>) => setF((x) => ({ ...x, page: 1, ...patch }));
+  const setQ = (v: string) => upd({ q: v });
+  const setG = (v: string) => upd({ g: v });
   const [lb, setLb] = useState<{ item: CatalogueItem; i: number; size: number } | null>(null);
   const groups = useMemo(() => [...new Set(data.items.map((x) => x.group))], [data.items]);
-  const list = data.items.filter(
+  const sports = useMemo(
+    () => [...new Set(data.items.map((x) => x.sport).filter(Boolean))].sort(),
+    [data.items],
+  );
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Filters live in the address, so a filtered view can be shared or bookmarked.
+  useEffect(() => {
+    const u = new URLSearchParams(window.location.search);
+    setF({
+      q: u.get("q") ?? "",
+      g: u.get("type") ?? "",
+      sport: u.get("sport") ?? "",
+      price: u.get("price") ?? "",
+      sort: u.get("sort") ?? "",
+      page: Math.max(1, Number(u.get("page")) || 1),
+    });
+  }, []);
+  useEffect(() => {
+    const u = new URLSearchParams(window.location.search);
+    const put = (k: string, v: string) => (v ? u.set(k, v) : u.delete(k));
+    put("q", f.q.trim());
+    put("type", f.g);
+    put("sport", f.sport);
+    put("price", f.price);
+    put("sort", f.sort);
+    put("page", f.page > 1 ? String(f.page) : "");
+    const qs = u.toString();
+    const next = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`)
+      window.history.replaceState(window.history.state, "", next);
+  }, [f]);
+
+  const base = data.items.filter(
     (x) =>
-      (!g || x.group === g) &&
+      (!f.sport || x.sport === f.sport) &&
+      inBand(x, f.price) &&
       (!q.trim() ||
-        `${x.code} ${x.name} ${x.description} ${x.variants.map((v) => `${v.sku} ${v.label}`).join(" ")}`
+        `${x.code} ${x.name} ${x.description} ${x.sport} ${x.material} ${x.variants.map((v) => `${v.sku} ${v.label}`).join(" ")}`
           .toLowerCase()
           .includes(q.trim().toLowerCase())),
   );
+  const filtered = base.filter((x) => !g || x.group === g);
+  const list = useMemo(() => {
+    const out = [...filtered];
+    // Sorted by the "from" price shown on the card; contact-for-price items go last.
+    const p = (x: CatalogueItem, desc: boolean) => x.price ?? (desc ? -Infinity : Infinity);
+    if (f.sort === "price-asc") out.sort((a, b) => p(a, false) - p(b, false));
+    else if (f.sort === "price-desc") out.sort((a, b) => p(b, true) - p(a, true));
+    else if (f.sort === "new") out.sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+    else if (f.sort === "name") out.sort((a, b) => a.name.localeCompare(b.name));
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.items, f]);
+  const pages = pageCount(list.length, PAGE_SIZE);
+  const page = Math.min(f.page, pages);
+  const shown = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const active = !!(f.q.trim() || f.g || f.sport || f.price || f.sort);
+  const goPage = (n: number) => {
+    setF((x) => ({ ...x, page: n }));
+    mainRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <div className="min-h-dvh bg-background">
       <header className="bg-hero text-white" style={{ paddingTop: "env(safe-area-inset-top)" }}>
@@ -132,20 +218,54 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
                 >
                   {x || "All"}{" "}
                   <span className="opacity-70">
-                    {x ? data.items.filter((i) => i.group === x).length : data.items.length}
+                    {x ? base.filter((i) => i.group === x).length : base.length}
                   </span>
                 </button>
               ))}
             </div>
           )}
+          <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+            {sports.length > 0 && (
+              <FilterSelect
+                label="Sport"
+                value={f.sport}
+                onChange={(v) => upd({ sport: v })}
+                options={[
+                  { k: "", label: "All sports" },
+                  ...sports.map((x) => ({ k: x, label: x })),
+                ]}
+              />
+            )}
+            <FilterSelect
+              label="Price"
+              value={f.price}
+              onChange={(v) => upd({ price: v })}
+              options={PRICE_BANDS.map((b) => ({ k: b.k, label: b.label }))}
+            />
+            <FilterSelect
+              label="Sort"
+              value={f.sort}
+              onChange={(v) => upd({ sort: v })}
+              options={SORTS.map((x) => ({ k: x.k, label: x.label }))}
+            />
+            {active && (
+              <button
+                type="button"
+                onClick={() => setF(NO_FILTERS)}
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[11.5px] font-bold uppercase tracking-wide text-primary"
+              >
+                <X className="size-3.5" /> Clear
+              </button>
+            )}
+          </div>
         </div>
       </div>
-      <main className="mx-auto grid max-w-6xl gap-4 px-4 py-5">
+      <main ref={mainRef} className="mx-auto grid max-w-6xl scroll-mt-40 gap-4 px-4 py-5">
         <p className="text-xs text-muted-foreground">
           {list.length === data.items.length
             ? `${data.items.length} products`
-            : `${list.length} of ${data.items.length} products`}{" "}
-          · Prices in INR
+            : `${list.length} of ${data.items.length} products`}
+          {pages > 1 ? ` · page ${page} of ${pages}` : ""} · Prices in INR
         </p>
         {!data.items.length ? (
           <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
@@ -153,15 +273,27 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
           </div>
         ) : !list.length ? (
           <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-            No trophies match “{q}”. Try a product code like TC-1001 or a word from the name.
+            {q.trim()
+              ? `No trophies match “${q.trim()}”. Try a product code like TC-1001 or a word from the name.`
+              : "No trophies match these filters."}{" "}
+            {active && (
+              <button
+                type="button"
+                className="font-semibold text-primary underline"
+                onClick={() => setF(NO_FILTERS)}
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 min-[341px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
-            {list.map((it) => (
+            {shown.map((it) => (
               <ItemCard key={it.code} it={it} onOpen={(i, size) => setLb({ item: it, i, size })} />
             ))}
           </div>
         )}
+        <Pager page={page} total={list.length} size={PAGE_SIZE} onPage={goPage} className="pt-2" />
       </main>
       <footer
         className="border-t bg-card pb-20"
@@ -661,5 +793,46 @@ function Lightbox({
         </span>
       </div>
     </div>
+  );
+}
+
+/** A compact pill-shaped select for the catalogue filter bar. */
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { k: string; label: string }[];
+}) {
+  return (
+    <label
+      className={cn(
+        "relative inline-flex h-9 shrink-0 items-center rounded-full border bg-card pl-3 pr-8 text-[12.5px] font-semibold",
+        value && "border-primary text-primary",
+      )}
+    >
+      <span className="sr-only">{label}</span>
+      <span aria-hidden className="mr-1 text-muted-foreground">
+        {label}:
+      </span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 cursor-pointer opacity-0"
+        aria-label={label}
+      >
+        {options.map((o) => (
+          <option key={o.k} value={o.k}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <span>{options.find((o) => o.k === value)?.label ?? options[0]?.label}</span>
+      <ChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-muted-foreground" />
+    </label>
   );
 }
