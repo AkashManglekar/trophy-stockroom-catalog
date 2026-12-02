@@ -213,7 +213,7 @@ export function VariantGroupCard({
             ))}
           </Select>
         </Field>
-        <Field label="Design name">
+        <Field label="Design name (optional)">
           <TextInput
             value={famPicked?.design_name ?? c.designName}
             disabled={!!famPicked?.design_name}

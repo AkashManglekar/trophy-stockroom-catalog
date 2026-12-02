@@ -147,6 +147,20 @@ function ProductsPage() {
   const vendors = useVendors();
   const photoMap = usePhotoMap();
   const [qLocal, setQLocal] = useState(search.q ?? "");
+  const allCodes = useVendorCodes();
+  /** Vendors' codes per product: codes it's known by + codes vendors bill it under. */
+  const vendorCodesOf = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const p of products.data ?? []) if (p.alias_codes?.length) m.set(p.id, [...p.alias_codes]);
+    for (const vc of allCodes.data ?? []) {
+      if (!vc.product_id || !vc.vendor_item_code) continue;
+      const l = m.get(vc.product_id) ?? [];
+      if (!l.some((x) => x.toLowerCase() === vc.vendor_item_code!.toLowerCase()))
+        l.push(vc.vendor_item_code);
+      m.set(vc.product_id, l);
+    }
+    return m;
+  }, [products.data, allCodes.data]);
 
   const rows = useMemo(() => {
     if (!ref.data) return [];
@@ -155,7 +169,7 @@ function ProductsPage() {
       .map((p) => ({
         p,
         attn: attentionReasons(p, ref.data!, families.data ?? [], photoMap.get(p.id)?.length ?? 0),
-        pend: pendingDetails(p, ref.data!, families.data ?? []),
+        pend: pendingDetails(p, ref.data!),
       }))
       .filter(({ p, attn, pend }) => {
         const internal = !!families.data?.find((f) => f.id === p.family_id)?.internal;
@@ -200,7 +214,7 @@ function ProductsPage() {
             p.friendly_name,
             p.spec_code,
             p.description,
-            ...(p.alias_codes ?? []),
+            ...(vendorCodesOf.get(p.id) ?? []),
             vendors.data?.find((v) => v.id === p.preferred_vendor_id)?.display_name,
           ]
             .join(" ")
@@ -214,6 +228,7 @@ function ProductsPage() {
     families.data,
     photoMap,
     vendors.data,
+    vendorCodesOf,
     qLocal,
     search.div,
     search.type,
@@ -253,6 +268,7 @@ function ProductsPage() {
           photo: withPhoto ? (photoMap.get(withPhoto.p.id)?.[0]?.path ?? "") : "",
           attn: [...new Set(items.flatMap((x) => x.attn))],
           pend: [...new Set(items.flatMap((x) => x.pend))],
+          vcodes: [...new Set(items.flatMap((x) => vendorCodesOf.get(x.p.id) ?? []))],
           sizes: items
             .map((x) => variantLabel(x.p, ref.data, hasManyFinishes(items)))
             .filter(Boolean),
@@ -290,7 +306,7 @@ function ProductsPage() {
             return byCode;
         }
       });
-  }, [rows, families.data, photoMap, ref.data, search.sort]);
+  }, [rows, families.data, photoMap, ref.data, search.sort, vendorCodesOf]);
   const filtersOn = !!(
     qLocal.trim() ||
     search.div ||
@@ -398,11 +414,11 @@ function ProductsPage() {
         <BulkAdjust products={products.data ?? []} onClose={() => setBulk(false)} />
       )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_200px_180px]">
-        <Field label="Search code, name, vendor" className="col-span-2 sm:col-span-1">
+        <Field label="Search vendor's code, our code, name" className="col-span-2 sm:col-span-1">
           <TextInput
             type="search"
             value={qLocal}
-            placeholder="TC-1001, Champion, vendor…"
+            placeholder="Vendor's code, TC-1001, name, vendor…"
             onChange={(e) => setQLocal(e.target.value)}
             onBlur={() => set({ q: qLocal || undefined })}
           />
@@ -654,6 +670,13 @@ function ProductsPage() {
                     )}
                     <span className="grid min-w-0 gap-1 p-3 text-[12.5px]">
                       <Code>{g.code}</Code>
+                      {g.vcodes.length > 0 && (
+                        <span className="wrap-any text-[11.5px] text-muted-foreground">
+                          Vendor code{" "}
+                          <b className="text-foreground">{g.vcodes.slice(0, 2).join(", ")}</b>
+                          {g.vcodes.length > 2 ? ` +${g.vcodes.length - 2}` : ""}
+                        </span>
+                      )}
                       <strong className="wrap-any">{g.name}</strong>
                       <span className="text-muted-foreground">
                         {inr(g.items[0]!.p.mrp)}
@@ -718,6 +741,12 @@ function ProductsPage() {
                         </td>
                         <td className="p-2.5">
                           <Code>{g.code}</Code>
+                          {g.vcodes.length > 0 && (
+                            <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                              {g.vcodes.slice(0, 2).join(", ")}
+                              {g.vcodes.length > 2 ? ` +${g.vcodes.length - 2}` : ""}
+                            </span>
+                          )}
                         </td>
                         <td className="p-2.5">
                           {g.name} {g.attn.includes("name") && <Pill tone="warn">name needed</Pill>}
@@ -1249,14 +1278,7 @@ function ProductPanel({
         </p>
       )}
 
-      <CompletePurchase
-        key={p.id}
-        p={p}
-        siblings={siblings}
-        ref_={ref_}
-        fams={families.data ?? []}
-        canEdit={canEdit}
-      />
+      <CompletePurchase key={p.id} p={p} siblings={siblings} ref_={ref_} canEdit={canEdit} />
 
       <section className="grid gap-2">
         <div className="flex items-center justify-between gap-2">

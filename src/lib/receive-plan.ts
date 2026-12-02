@@ -36,6 +36,8 @@ export type LinePlan = {
     familyId?: string | undefined;
     sameAs?: number | undefined;
     renameFamily?: boolean;
+    /** No design name was typed; it is "<Type> <code>" until someone names it. */
+    placeholderName?: boolean;
     size: string;
   };
   twin?: string | undefined; // product id with same spec
@@ -172,6 +174,8 @@ export function planDraft(d: Draft, ctx: PlanCtx): Record<string, LinePlan> {
     let familyId: string | undefined;
     let sameAs: number | undefined;
     let renameFamily = false;
+    /** No design name typed: products are known by the vendor's code and our code instead. */
+    let placeholderName = false;
     let base = "";
     if (c.family.startsWith("f:")) {
       familyMode = "existing";
@@ -202,7 +206,17 @@ export function planDraft(d: Draft, ctx: PlanCtx): Record<string, LinePlan> {
     } else {
       designNo = (designMax[k] ?? 0) + 1;
     }
-    if (familyMode !== "same") {
+    // The design name is optional: without one the design is called "<Type> <code>"
+    // (e.g. "Cup Trophy TC-1023") and found by the vendor's code or our product code.
+    if (familyMode !== "same" && !designName && !type.is_service) {
+      const code = base || `${publicPrefix(div, type)}-${serial[publicPrefix(div, type)] ?? 1001}`;
+      designName = `${type.name} ${code}`;
+      placeholderName = true;
+      renameFamily = false;
+    }
+    if (familyMode === "same" && plans[c.family.slice(2)]?.preview?.placeholderName)
+      placeholderName = true;
+    if (familyMode !== "same" && !placeholderName) {
       const prob = designNameProblem(designName, ref, type.is_service);
       if (prob) P.errors.push(prob);
       const owner = takenNames.get(designName.toLowerCase());
@@ -275,6 +289,7 @@ export function planDraft(d: Draft, ctx: PlanCtx): Record<string, LinePlan> {
       familyId,
       sameAs,
       renameFamily,
+      placeholderName,
       size,
     };
   });

@@ -395,8 +395,10 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
           catalogue lets customers pick colour and size.
         </li>
         <li>
-          <b>Design name</b> must be distinctive — customers see it. "Aurora", "Titan Cup" ✓ ·
-          "Memento", "Gold Cup Trophy" ✗ (only category words). One name belongs to one design.
+          <b>Design name</b> is optional. Left blank, the design is called “Cup Trophy TC-1023”
+          (type + our code) and is found by the vendor's code or our code. If you give one, make it
+          distinctive — customers see it: "Aurora", "Titan Cup" ✓ · "Gold Cup Trophy" ✗. One name
+          belongs to one design.
         </li>
       </Ul>
     ),

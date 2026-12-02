@@ -51,6 +51,7 @@ import {
   type FormPhoto,
 } from "@/lib/product-drafts";
 import { photoUrl, uploadProductPhotos } from "@/lib/photos";
+import { nameUnnamedDesigns } from "@/lib/placeholder-names";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -218,8 +219,8 @@ function AddProductPage() {
                 size: "",
                 finish: "NA",
                 family: "new",
-                // No name yet: a temporary one, replaced by "<Type> <code>" once the code exists.
-                designName: row.name?.trim() || `Untitled ${row.id}`,
+                // Blank = "<Type> <code>"; the product is known by its codes.
+                designName: row.name?.trim() ?? "",
                 description: "",
                 internal: "",
               },
@@ -645,12 +646,13 @@ function AddProductPage() {
           });
         }
         if (Object.keys(patch).length) await supabase.from("products").update(patch).eq("id", p.id);
-        // Photo listing without a name: "<Type> <design code>", tagged "name needed".
-        if (photosMode && !row.name?.trim()) {
-          const { error } = await supabase.rpc("set_placeholder_name", { p_family: p.family_id });
-          if (error) throw new Error(error.message);
-        }
       }
+      // No design name typed: "<Type> <design code>" with the code it actually got.
+      await nameUnnamedDesigns(
+        res.created,
+        draft.lines.map((x) => x.id),
+        p2,
+      );
       // Photos picked on the form: each goes on the size it shows ("All sizes" → the first size;
       // the other sizes of the design share it).
       let added = 0;
@@ -1275,10 +1277,14 @@ function AddProductPage() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
                   <Field
-                    label="Design name"
-                    hint="Distinctive — customers see it (e.g. Aurora, Titan Cup)"
+                    label="Design name (optional)"
+                    hint={`Blank = “${typ?.name ?? "Type"} + code”; it's found by the vendor's code and our code`}
                   >
-                    <TextInput value={designName} onChange={(e) => setDesignName(e.target.value)} />
+                    <TextInput
+                      value={designName}
+                      placeholder="e.g. Aurora, Titan Cup"
+                      onChange={(e) => setDesignName(e.target.value)}
+                    />
                   </Field>
                   <Field label="Customer description (optional)" hint="Shown on the catalogue">
                     <TextInput

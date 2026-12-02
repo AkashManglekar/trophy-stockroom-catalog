@@ -213,9 +213,7 @@ function Dashboard() {
   ]);
 
   const toOrder = useOrderNextCount(activeProducts, ref.data);
-  const pending = activeProducts.filter(
-    (p) => pendingDetails(p, ref.data!, families.data ?? []).length > 0,
-  );
+  const pending = activeProducts.filter((p) => pendingDetails(p, ref.data!).length > 0);
   if (!ref.data || products.isLoading) return <Empty>Loading…</Empty>;
   const ch = pctChange(d.sThis, d.sPrev);
   const fam = families.data ?? [];

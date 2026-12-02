@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { nameUnnamedDesigns } from "@/lib/placeholder-names";
 import {
   Camera,
   ClipboardPaste,
@@ -108,7 +109,13 @@ export const Route = createFileRoute("/_app/receive")({
 
 type Committed = {
   receiptId: string;
-  created: { product_id: string; code: string; friendly_name: string; qty: number }[];
+  created: {
+    product_id: string;
+    code: string;
+    friendly_name: string;
+    qty: number;
+    line_no?: number;
+  }[];
   productIds: string[];
   label: string;
 };
@@ -555,6 +562,11 @@ function ReceivePage() {
           : await supabase.rpc("receive_stock", { payload });
       if (error) throw new Error(error.message);
       const res = data as { receipt_id: string; created: Committed["created"] };
+      await nameUnnamedDesigns(
+        res.created,
+        draft.lines.map((l) => l.id),
+        p2,
+      ).catch((e) => toast.warning(`Received, but naming new designs failed: ${errMsg(e)}`));
       const ids = [
         ...new Set(
           lines.map((l) => ("product_id" in l ? (l.product_id as string) : "")).filter(Boolean),
@@ -1531,7 +1543,7 @@ function LineCard({
                     ))}
                   </Select>
                 </Field>
-                <Field label="Design name">
+                <Field label="Design name (optional)">
                   <TextInput
                     value={
                       c.family.startsWith("l:")

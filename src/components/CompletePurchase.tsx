@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { inr, num, type Family, type Product, type RefData } from "@/lib/domain";
+import { inr, num, type Product, type RefData } from "@/lib/domain";
 import {
   errMsg,
   pendingDetails,
@@ -26,20 +26,18 @@ export function CompletePurchase({
   p,
   siblings,
   ref_,
-  fams,
   canEdit,
 }: {
   p: Product;
   siblings: Product[];
   ref_: RefData;
-  fams: Family[];
   canEdit: boolean;
 }) {
   const vendors = useVendors();
   const inv = useInvalidate();
   const zoho = useQuery({ queryKey: ["zoho-status"], queryFn: () => zohoSyncStatus() });
   const needsBuy = (x: Product) =>
-    pendingDetails(x, ref_, fams).some((m) => m === "vendor" || m === "cost");
+    pendingDetails(x, ref_).some((m) => m === "vendor" || m === "cost");
   const pending = [p, ...siblings.filter((x) => x.id !== p.id)].filter(needsBuy);
   const [open, setOpen] = useState(false);
   const [vendorId, setVendorId] = useState(p.preferred_vendor_id ?? "");
@@ -53,11 +51,10 @@ export function CompletePurchase({
     ),
   );
   const [busy, setBusy] = useState(false);
-  const missing = pendingDetails(p, ref_, fams);
+  const missing = pendingDetails(p, ref_);
   if (!missing.length) return null;
   const buyMissing = missing.filter((m) => m === "vendor" || m === "cost");
   const hints = [
-    missing.includes("name") && "name → Details: Design name",
     missing.includes("size") && "size, colour, material → Edit details",
     missing.includes("price") && "price → Pricing: Fixed MRP, or tick Contact for price",
   ].filter(Boolean) as string[];

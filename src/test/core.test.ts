@@ -410,7 +410,7 @@ describe("quick add — live now, vendor and cost later", () => {
     ).toEqual([]);
   });
 
-  it("flags name, size and price on photo-only listings; contact-for-price isn't missing a price", () => {
+  it("flags size and price on photo-only listings; contact-for-price isn't missing a price", () => {
     const p = {
       status: "Active",
       div: "TR",
@@ -422,10 +422,10 @@ describe("quick add — live now, vendor and cost later", () => {
       unit_cost: null,
       preferred_vendor_id: null,
     };
-    const fams = [{ id: "f1", name_pending: true }];
-    expect(pendingDetails(p, ref, fams)).toEqual(["name", "size", "price", "vendor", "cost"]);
-    expect(pendingDetails({ ...p, price_on_request: true }, ref, fams)).not.toContain("price");
-    expect(pendingDetails({ ...p, size: "012", mrp: 999 }, ref, [])).toEqual(["vendor", "cost"]);
+    // Design names are optional: an unnamed design is known by its codes.
+    expect(pendingDetails(p, ref)).toEqual(["size", "price", "vendor", "cost"]);
+    expect(pendingDetails({ ...p, price_on_request: true }, ref)).not.toContain("price");
+    expect(pendingDetails({ ...p, size: "012", mrp: 999 }, ref)).toEqual(["vendor", "cost"]);
   });
 
   it("keeps a fixed selling price when there is no cost", () => {
