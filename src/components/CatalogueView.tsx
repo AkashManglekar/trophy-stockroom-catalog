@@ -17,9 +17,6 @@ import { QuoteCart, useQuoteCart } from "@/components/QuoteCart";
 import { LOGO_BLUE, LOGO_MARK, LOGO_WHITE } from "@/lib/domain";
 import { BrandMark } from "@/components/BrandMark";
 import { swatchOf, variantAxes } from "@/lib/variants";
-import { Pager, pageCount } from "@/components/Pager";
-
-const PAGE_SIZE = 24;
 const PRICE_BANDS = [
   { k: "", label: "Any price" },
   { k: "u500", label: "Under ₹500", lo: 0, hi: 499.99 },
@@ -35,8 +32,8 @@ const SORTS = [
   { k: "new", label: "Newest first" },
   { k: "name", label: "Name A–Z" },
 ] as const;
-type Filters = { q: string; g: string; sport: string; price: string; sort: string; page: number };
-const NO_FILTERS: Filters = { q: "", g: "", sport: "", price: "", sort: "", page: 1 };
+type Filters = { q: string; g: string; sport: string; price: string; sort: string };
+const NO_FILTERS: Filters = { q: "", g: "", sport: "", price: "", sort: "" };
 
 /** Does any size of the item fall in the price band? */
 function inBand(it: CatalogueItem, band: string) {
@@ -97,7 +94,7 @@ const priceText = (n: number | null) => (n == null ? "Contact for price" : inr(n
 export function CatalogueView({ data }: { data: CatalogueData }) {
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const { q, g } = f;
-  const upd = (patch: Partial<Filters>) => setF((x) => ({ ...x, page: 1, ...patch }));
+  const upd = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }));
   const setQ = (v: string) => upd({ q: v });
   const setG = (v: string) => upd({ g: v });
   const [lb, setLb] = useState<{ item: CatalogueItem; i: number; size: number } | null>(null);
@@ -106,7 +103,6 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
     () => [...new Set(data.items.map((x) => x.sport).filter(Boolean))].sort(),
     [data.items],
   );
-  const mainRef = useRef<HTMLElement>(null);
 
   // Filters live in the address, so a filtered view can be shared or bookmarked.
   useEffect(() => {
@@ -117,7 +113,6 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
       sport: u.get("sport") ?? "",
       price: u.get("price") ?? "",
       sort: u.get("sort") ?? "",
-      page: Math.max(1, Number(u.get("page")) || 1),
     });
   }, []);
   useEffect(() => {
@@ -128,7 +123,7 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
     put("sport", f.sport);
     put("price", f.price);
     put("sort", f.sort);
-    put("page", f.page > 1 ? String(f.page) : "");
+    u.delete("page");
     const qs = u.toString();
     const next = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
     if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`)
@@ -156,14 +151,8 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.items, f]);
-  const pages = pageCount(list.length, PAGE_SIZE);
-  const page = Math.min(f.page, pages);
-  const shown = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const active = !!(f.q.trim() || f.g || f.sport || f.price || f.sort);
-  const goPage = (n: number) => {
-    setF((x) => ({ ...x, page: n }));
-    mainRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+
   return (
     <div className="min-h-dvh bg-background">
       <header className="bg-hero text-white" style={{ paddingTop: "env(safe-area-inset-top)" }}>
@@ -260,12 +249,12 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
           </div>
         </div>
       </div>
-      <main ref={mainRef} className="mx-auto grid max-w-6xl scroll-mt-40 gap-4 px-4 py-5">
+      <main className="mx-auto grid max-w-6xl gap-4 px-4 py-5">
         <p className="text-xs text-muted-foreground">
           {list.length === data.items.length
             ? `${data.items.length} products`
-            : `${list.length} of ${data.items.length} products`}
-          {pages > 1 ? ` · page ${page} of ${pages}` : ""} · Prices in INR
+            : `${list.length} of ${data.items.length} products`}{" "}
+          · Prices in INR
         </p>
         {!data.items.length ? (
           <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
@@ -288,12 +277,11 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 min-[341px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
-            {shown.map((it) => (
+            {list.map((it) => (
               <ItemCard key={it.code} it={it} onOpen={(i, size) => setLb({ item: it, i, size })} />
             ))}
           </div>
         )}
-        <Pager page={page} total={list.length} size={PAGE_SIZE} onPage={goPage} className="pt-2" />
       </main>
       <footer
         className="border-t bg-card pb-20"

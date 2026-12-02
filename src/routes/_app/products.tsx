@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Archive,
@@ -67,7 +67,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { publicCatalogueUrl } from "@/lib/hosts";
 import { GST_RATES } from "@/lib/gst";
-import { Pager, pageCount } from "@/components/Pager";
 
 type Search = {
   q?: string | undefined;
@@ -80,7 +79,6 @@ type Search = {
   pmin?: number | undefined;
   pmax?: number | undefined;
   sort?: string | undefined;
-  page?: number | undefined;
   view?: "grid" | "list" | undefined;
   sel?: string | undefined;
 };
@@ -95,7 +93,6 @@ const SORTS = [
   ["new", "Newest first"],
   ["updated", "Recently updated"],
 ] as const;
-const PAGE_SIZE = { grid: 24, list: 50 };
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 const posNum = (v: unknown) => {
   const n = Number(v);
@@ -116,7 +113,6 @@ export const Route = createFileRoute("/_app/products")({
     pmin: posNum(s["pmin"]),
     pmax: posNum(s["pmax"]),
     sort: str(s["sort"]),
-    page: (posNum(s["page"]) ?? 0) > 1 ? Math.floor(Number(s["page"])) : undefined,
     view: s["view"] === "list" ? "list" : undefined,
     sel: typeof s["sel"] === "string" ? s["sel"] : undefined,
   }),
@@ -130,10 +126,6 @@ function ProductsPage() {
     nav({
       search: (s: Search) => ({
         ...s,
-        // A new filter or sort starts from the first page.
-        ...(Object.keys(patch).some((k) => k !== "sel" && k !== "page" && k !== "view")
-          ? { page: undefined }
-          : {}),
         ...patch,
       }),
       replace: true,
@@ -319,20 +311,8 @@ function ProductsPage() {
     search.pmax !== undefined ||
     search.sort
   );
-  const pageSize = search.view === "list" ? PAGE_SIZE.list : PAGE_SIZE.grid;
-  const pages = pageCount(groups.length, pageSize);
-  const page = Math.min(search.page ?? 1, pages);
-  const shownGroups = groups.slice((page - 1) * pageSize, page * pageSize);
-  const topRef = useRef<HTMLDivElement>(null);
-  const goPage = (n: number) => {
-    set({ page: n > 1 ? n : undefined });
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-  const mainPaths = useMemo(
-    () => shownGroups.map((g) => g.photo).filter(Boolean),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [groups, page, pageSize],
-  );
+
+  const mainPaths = useMemo(() => groups.map((g) => g.photo).filter(Boolean), [groups]);
   const urls = usePhotoUrls(mainPaths);
   const sel = search.sel ? (products.data ?? []).find((p) => p.id === search.sel) : undefined;
   const siblings = sel
@@ -550,11 +530,10 @@ function ProductsPage() {
         </Field>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div ref={topRef} className="flex scroll-mt-24 flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <Pill>
             {groups.length} {groups.length === 1 ? "product" : "products"} · {rows.length}{" "}
             {rows.length === 1 ? "size" : "sizes"}
-            {pages > 1 ? ` · page ${page} of ${pages}` : ""}
           </Pill>
           {filtersOn && (
             <button
@@ -640,7 +619,7 @@ function ProductsPage() {
             </Empty>
           ) : grid ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {shownGroups.map((g) => {
+              {groups.map((g) => {
                 const url = urls[g.photo];
                 const on = g.items.some((x) => x.p.id === sel?.id);
                 return (
@@ -723,7 +702,7 @@ function ProductsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {shownGroups.map((g) => {
+                  {groups.map((g) => {
                     const on = g.items.some((x) => x.p.id === sel?.id);
                     const statuses = [...new Set(g.items.map((x) => x.p.status))];
                     return (
@@ -788,13 +767,6 @@ function ProductsPage() {
               </table>
             </div>
           )}
-          <Pager
-            page={page}
-            total={groups.length}
-            size={pageSize}
-            onPage={goPage}
-            className="pt-4"
-          />
         </div>
         {sel && (
           <ProductPanel
