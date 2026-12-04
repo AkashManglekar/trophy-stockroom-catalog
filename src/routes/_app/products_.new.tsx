@@ -23,7 +23,7 @@ import {
 import { newDraft, newLine, type Draft } from "@/lib/draft";
 import { billCosts, lineGstRate, planDraft, type LinePlan, type PlanCtx } from "@/lib/receive-plan";
 import { createZohoItems, zohoSyncStatus } from "@/lib/zoho-sync.functions";
-import { normDesc } from "@/lib/naming";
+import { normDesc, normaliseSize } from "@/lib/naming";
 import { pricePayload } from "@/lib/pricing";
 import { GST_RATES, SUPPLY_LABEL, supplyTypeFor } from "@/lib/gst";
 import {
@@ -292,10 +292,13 @@ function AddProductPage() {
             drafts: drafts.data ?? [],
             draftId,
             vendorId: vendorId || undefined,
+            familyId: famId || undefined,
+            sameVariant: (p) =>
+              normaliseSize(row.size, unit) === p.size && (!row.finish || row.finish === p.finish),
           }),
         ]),
       ),
-    [rows, products.data, vcodes.data, vendors.data, drafts.data, draftId, vendorId],
+    [rows, products.data, vcodes.data, vendors.data, drafts.data, draftId, vendorId, famId, unit],
   );
 
   // ---- drafts ----
@@ -478,7 +481,7 @@ function AddProductPage() {
   const errorsOf = (id: string) => {
     const row = rows.find((x) => x.id === id);
     const dup =
-      !row?.dupOk && (hits[id] ?? []).some((h) => h.kind === "product")
+      !row?.dupOk && (hits[id] ?? []).some((h) => h.kind === "product" && !h.sibling)
         ? ["possible duplicate (vendor code)"]
         : [];
     const e = [...((plans[id] as LinePlan | undefined)?.errors ?? []), ...dup];

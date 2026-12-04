@@ -59,7 +59,13 @@ export type AddForm = {
 export const normCode = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export type CodeHit =
-  | { kind: "product"; product: Product; via: string }
+  | {
+      kind: "product";
+      product: Product;
+      via: string;
+      /** Another size / colour of the design being added to: expected, not a duplicate. */
+      sibling?: boolean | undefined;
+    }
   | { kind: "draft"; id: string; title: string }
   | { kind: "row"; index: number };
 
@@ -79,6 +85,10 @@ export function findCodeHits(
     draftId?: string | undefined;
     /** Vendor picked on the form: a match with the same vendor + code is a near-certain duplicate. */
     vendorId?: string | undefined;
+    /** Design (family) this row is being added to, when adding a size to an existing design. */
+    familyId?: string | undefined;
+    /** True when the existing product is the same size + colour as this row. */
+    sameVariant?: ((p: Product) => boolean) | undefined;
   },
 ): CodeHit[] {
   const n = normCode(code);
@@ -88,7 +98,9 @@ export function findCodeHits(
   const add = (p: Product | undefined, via: string) => {
     if (!p || seen.has(p.id)) return;
     seen.add(p.id);
-    hits.push({ kind: "product", product: p, via });
+    const sibling =
+      !!ctx.familyId && p.family_id === ctx.familyId && !(ctx.sameVariant?.(p) ?? false);
+    hits.push({ kind: "product", product: p, via, sibling });
   };
   for (const p of ctx.products) {
     if (normCode(p.code) === n) add(p, "its product code");

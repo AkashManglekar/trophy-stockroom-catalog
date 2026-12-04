@@ -475,12 +475,9 @@ function ItemCard({
         </div>
         <div className="grid min-w-0 gap-0.5">
           {it.name && (
-            <h3 className="wrap-any text-[14.5px] font-bold leading-snug sm:text-base">{it.name}</h3>
-          )}
-          {variantCaption(it, size) && (
-            <span className="text-[12px] text-muted-foreground" aria-live="polite">
-              {variantCaption(it, size)}
-            </span>
+            <h3 className="wrap-any text-[14.5px] font-bold leading-snug sm:text-base">
+              {it.name}
+            </h3>
           )}
         </div>
         <SizePicker it={it} sel={size} onSel={pick} />
@@ -493,7 +490,13 @@ function ItemCard({
           <button
             type="button"
             onClick={() =>
-              cart.add({ sku: v.sku, code: it.code, name: it.name || it.code, size: v.label, price: v.price })
+              cart.add({
+                sku: v.sku,
+                code: it.code,
+                name: it.name || it.code,
+                size: v.label,
+                price: v.price,
+              })
             }
             className={cn(
               "mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-[12.5px] font-bold",
@@ -520,7 +523,8 @@ const priceOf = (it: CatalogueItem, i: number): number | null =>
 /** Hide descriptions that only repeat the type ("Medal") or a size/colour. */
 const usefulDescription = (it: CatalogueItem) => {
   const d = it.description.trim().toLowerCase();
-  if (!d || d === it.group.toLowerCase() || (!!it.name && d === it.name.toLowerCase())) return false;
+  if (!d || d === it.group.toLowerCase() || (!!it.name && d === it.name.toLowerCase()))
+    return false;
   return !it.variants.some((v) => d.endsWith(v.label.toLowerCase()) && v.label);
 };
 const photoIndex = (it: CatalogueItem, i: number) => {
@@ -529,11 +533,6 @@ const photoIndex = (it: CatalogueItem, i: number) => {
 };
 
 /** What's selected, in words: "3in · Gold". */
-const variantCaption = (it: CatalogueItem, i: number) => {
-  const v = it.variants[i];
-  if (!v) return "";
-  return [v.size, v.colour].filter(Boolean).join(" · ") || v.label;
-};
 
 /**
  * Compact variant choice: colour dots and size chips on one wrapping row. Sizes not made in the
@@ -553,7 +552,7 @@ function SizePicker({
   const [open, setOpen] = useState(false);
   const vs = it.variants;
   const cur = vs[sel] ?? vs[0];
-  if (!cur || vs.length < 2) return null;
+  if (!cur || (vs.length < 2 && !cur.label)) return null;
   const ax = variantAxes(vs);
   const byColour = ax.colours.length > 1;
   const sizes = byColour ? ax.sizes : vs.map((v) => v.label);
@@ -761,11 +760,6 @@ function Lightbox({
           <span className="wrap-any font-bold">
             <span className="code-tag mr-2 text-xs opacity-80">{item.code}</span>
             {item.name}
-            {variantCaption(item, size) && (
-              <span className="ml-2 text-sm font-normal opacity-75">
-                {variantCaption(item, size)}
-              </span>
-            )}
           </span>
           <SizePicker
             it={item}

@@ -1143,7 +1143,9 @@ function ProductPanel({
         <div className="min-w-0">
           <Code big>{fam?.code ?? p.code}</Code>
           {ref_.settings.show_names && (
-            <h3 className="wrap-any mt-1 text-lg font-bold">{fam?.design_name || p.friendly_name}</h3>
+            <h3 className="wrap-any mt-1 text-lg font-bold">
+              {fam?.design_name || p.friendly_name}
+            </h3>
           )}
           <p className="mt-0.5 text-xs text-muted-foreground">
             This size: <span className="font-mono">{p.code}</span>

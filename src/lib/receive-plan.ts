@@ -115,7 +115,22 @@ export function planDraft(d: Draft, ctx: PlanCtx): Record<string, LinePlan> {
     const cost = num(l.cost);
     if (isBill && cost === 0) P.warns.push("unit cost is ₹0");
 
-    const match = findMatch(l, d.vendorId, ctx);
+    // Vendors use one code for every size of a design: a code that points at another size of the
+    // design this line adds to means "new size", not "same product".
+    const hit = findMatch(l, d.vendorId, ctx);
+    const hitP = hit ? ctx.products.find((x) => x.id === hit.productId) : undefined;
+    const intoFam = l.cls.family.startsWith("f:") ? l.cls.family.slice(2) : "";
+    const lineType = ref.types.find((x) => x.div === l.cls.div && x.code === l.cls.type);
+    const otherVariant =
+      !!hitP &&
+      !!intoFam &&
+      hitP.family_id === intoFam &&
+      l.mode !== "link" &&
+      !(
+        normaliseSize(l.cls.size, lineType?.size_unit ?? "none") === hitP.size &&
+        (!l.cls.finish || l.cls.finish === hitP.finish)
+      );
+    const match = otherVariant ? null : hit;
     if (!isBill && (match || l.mode === "link")) {
       const pid = match?.productId ?? l.linkId;
       const code = ctx.products.find((x) => x.id === pid)?.code ?? "This item";

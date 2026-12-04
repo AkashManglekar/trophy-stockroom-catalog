@@ -337,8 +337,7 @@ function CatalogueSettings({ ref_, ro }: { ref_: RefData; ro: boolean }) {
       <p className="text-sm text-muted-foreground">
         A public page anyone can open without signing in. It shows active products from the
         divisions ticked below — product code, price, description and photos (design names only if
-        turned on below). Tax codes are
-        stripped and nothing internal is exposed. It updates live.
+        turned on below). Tax codes are stripped and nothing internal is exposed. It updates live.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Code>{url}</Code>

@@ -236,11 +236,27 @@ export function CodeHits({
   dupOk: boolean;
   setDupOk: (v: boolean) => void;
 }) {
-  const prods = hits.filter((h) => h.kind === "product");
+  type ProdHit = Extract<CodeHit, { kind: "product" }>;
+  const isProd = (h: CodeHit): h is ProdHit => h.kind === "product";
+  const prods = hits.filter(isProd).filter((h) => !h.sibling);
+  const sibs = hits.filter(isProd).filter((h) => h.sibling);
   const others = hits.filter((h) => h.kind !== "product");
   if (!hits.length) return null;
   return (
     <div className="grid gap-1.5 text-xs">
+      {sibs.length > 0 && (
+        <div className="grid gap-1 rounded-lg border border-border bg-muted/50 p-2">
+          <b>Same vendor code as other sizes of this design — fine</b>
+          <span className="text-muted-foreground">
+            {sibs
+              .map(
+                (h) =>
+                  `${h.product.code}${variantLabel(h.product, ref_, true) ? ` (${variantLabel(h.product, ref_, true)})` : ""} · ${h.product.stock} in stock`,
+              )
+              .join(" · ")}
+          </span>
+        </div>
+      )}
       {prods.length > 0 && (
         <div
           className={cn(
