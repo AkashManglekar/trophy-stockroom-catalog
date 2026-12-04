@@ -30,7 +30,7 @@ export type FormPhoto = {
 
 /** Everything on the Add product form, as saved in a draft. */
 export type AddForm = {
-  how: "bill" | "stock" | "quick" | "photos";
+  how: "bill" | "stock" | "quick" | "photos" | "listing";
   /** Catalogue shows "Contact for price" (customised items). */
   por?: boolean | undefined;
   famId: string;
@@ -77,6 +77,8 @@ export function findCodeHits(
     vendors: Vendor[];
     drafts: Omit<ProductDraft, "data">[];
     draftId?: string | undefined;
+    /** Vendor picked on the form: a match with the same vendor + code is a near-certain duplicate. */
+    vendorId?: string | undefined;
   },
 ): CodeHit[] {
   const n = normCode(code);
@@ -97,7 +99,11 @@ export function findCodeHits(
     const v = ctx.vendors.find((x) => x.id === vc.vendor_id)?.display_name;
     add(
       ctx.products.find((p) => p.id === vc.product_id),
-      v ? `${v}'s code` : "a vendor's code",
+      ctx.vendorId && vc.vendor_id === ctx.vendorId
+        ? `the same vendor and code (${v ?? "this vendor"})`
+        : v
+          ? `${v}'s code`
+          : "a vendor's code",
     );
   }
   for (const d of ctx.drafts) {

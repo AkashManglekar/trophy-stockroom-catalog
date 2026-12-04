@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, type Division, type ProductType, type RefData } from "@/lib/domain";
+import { DEFAULT_SETTINGS, type Division, type Product, type ProductType, type RefData } from "@/lib/domain";
 import { computePrice } from "@/lib/pricing";
 import {
   designNameProblem,
@@ -441,5 +441,37 @@ describe("quick add — live now, vendor and cost later", () => {
     expect(r.mrp).toBe(999);
     expect(r.selling).toBeCloseTo(846.61, 1);
     expect(r.landed).toBeNull();
+  });
+});
+
+describe("duplicate listings — same vendor + vendor code", () => {
+  const prod = (id: string, extra: Partial<Product> = {}) =>
+    ({
+      id,
+      code: id.toUpperCase(),
+      status: "Active",
+      alias_codes: [],
+      preferred_vendor_id: null,
+      ...extra,
+    }) as Product;
+  it("flags products sharing a vendor and code, ignoring case and punctuation", async () => {
+    const { vendorCodeClashes } = await import("@/lib/duplicates");
+    const products = [
+      prod("a"),
+      prod("b", { alias_codes: ["ess 101"], preferred_vendor_id: "v1" }),
+      prod("c"),
+      prod("d", { status: "Archived" }),
+    ];
+    const codes = [
+      { vendor_id: "v1", vendor_item_code: "ESS-101", product_id: "a" },
+      { vendor_id: "v2", vendor_item_code: "ESS-101", product_id: "c" },
+      { vendor_id: "v1", vendor_item_code: "ESS-101", product_id: "d" },
+    ] as never[];
+    const m = vendorCodeClashes(products, codes, []);
+    expect(m.get("a")?.[0]?.others).toEqual(["b"]);
+    expect(m.get("b")?.[0]?.others).toEqual(["a"]);
+    // Same code from another vendor is a different item; archived products are left out.
+    expect(m.has("c")).toBe(false);
+    expect(m.has("d")).toBe(false);
   });
 });

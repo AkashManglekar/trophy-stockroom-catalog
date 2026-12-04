@@ -145,6 +145,29 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
     ),
   },
   {
+    id: "listing",
+    title: "List products you don't stock yet",
+    body: (
+      <Ul>
+        <li>
+          Products → <b>List (not stocked)</b>: pick the vendor you'd order from, then the design
+          and one row per size with <b>their code</b>, cost and price. Add photos. Stock stays 0;
+          the product is on the catalogue and tagged <b>not stocked</b>.
+        </li>
+        <li>
+          When you buy it, receive that vendor's bill as usual: their code matches this product, the
+          stock lands on it and the "not stocked" tag goes away by itself.
+        </li>
+        <li>
+          <b>Duplicates:</b> two products carrying the same vendor + vendor's code are flagged
+          <b> duplicate?</b> (Products shows the count; Status → Possible duplicates lists them). On
+          the product, “Keep …, merge this into it” moves stock, bills, prices, photos and sales to
+          the one you keep — the old code still finds it.
+        </li>
+      </Ul>
+    ),
+  },
+  {
     id: "photolisting",
     title: "Put products on the catalogue from photos alone",
     body: (

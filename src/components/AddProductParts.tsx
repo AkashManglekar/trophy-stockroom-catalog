@@ -13,6 +13,7 @@ const MAX_FORM_PHOTOS = 12;
 const MODE_LABEL: Record<string, string> = {
   quick: "Quick add",
   photos: "Photos only",
+  listing: "Listed, not stocked",
   bill: "Vendor bill",
   stock: "In stock",
 };

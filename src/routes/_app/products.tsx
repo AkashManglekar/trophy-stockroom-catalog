@@ -49,6 +49,7 @@ import {
   usePhotoUrls,
   variantLabel,
   useVendorCodes,
+  useSources,
   useVendors,
 } from "@/lib/data";
 import { designNameProblem, sizeLabel } from "@/lib/naming";
@@ -63,7 +64,9 @@ import { BulkAdjust, StockAdjustForm } from "@/components/StockAdjust";
 import { AddStockForm } from "@/components/AddStock";
 import { EditDetails } from "@/components/EditDetails";
 import { CompletePurchase } from "@/components/CompletePurchase";
+import { vendorCodeClashes, type VendorCodeClash } from "@/lib/duplicates";
 import { SizesManager, deleteProduct } from "@/components/SizesManager";
+import { DuplicateNotice, ListedNotice } from "@/components/ProductNotices";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { publicCatalogueUrl } from "@/lib/hosts";
@@ -141,6 +144,12 @@ function ProductsPage() {
   const photoMap = usePhotoMap();
   const [qLocal, setQLocal] = useState(search.q ?? "");
   const allCodes = useVendorCodes();
+  const allSources = useSources();
+  /** Products sharing a vendor + vendor's code with another product (likely duplicates). */
+  const clashes = useMemo(
+    () => vendorCodeClashes(products.data ?? [], allCodes.data ?? [], allSources.data ?? []),
+    [products.data, allCodes.data, allSources.data],
+  );
   /** Vendors' codes per product: codes it's known by + codes vendors bill it under. */
   const vendorCodesOf = useMemo(() => {
     const m = new Map<string, string[]>();
@@ -163,6 +172,7 @@ function ProductsPage() {
         p,
         attn: attentionReasons(p, ref.data!, families.data ?? [], photoMap.get(p.id)?.length ?? 0),
         pend: pendingDetails(p, ref.data!),
+        dup: clashes.has(p.id),
       }))
       .filter(({ p, attn, pend }) => {
         const internal = !!families.data?.find((f) => f.id === p.family_id)?.internal;
@@ -191,11 +201,15 @@ function ProductsPage() {
               ? attn.length > 0 && shown
               : search.status === "PENDING"
                 ? pend.length > 0 && shown
-                : search.status === "INTERNAL"
-                  ? internal && shown
-                  : search.status === "PUBLIC"
-                    ? !internal && shown
-                    : p.status === search.status)
+                : search.status === "DUPES"
+                  ? clashes.has(p.id) && shown
+                  : search.status === "LISTED"
+                    ? p.listed_only && shown
+                    : search.status === "INTERNAL"
+                      ? internal && shown
+                      : search.status === "PUBLIC"
+                        ? !internal && shown
+                        : p.status === search.status)
         );
       })
       .filter(
@@ -261,6 +275,8 @@ function ProductsPage() {
           photo: withPhoto ? (photoMap.get(withPhoto.p.id)?.[0]?.path ?? "") : "",
           attn: [...new Set(items.flatMap((x) => x.attn))],
           pend: [...new Set(items.flatMap((x) => x.pend))],
+          dup: items.some((x) => x.dup),
+          listed: items.every((x) => x.p.listed_only),
           vcodes: [...new Set(items.flatMap((x) => vendorCodesOf.get(x.p.id) ?? []))],
           sizes: items
             .map((x) => variantLabel(x.p, ref.data, hasManyFinishes(items)))
@@ -336,6 +352,8 @@ function ProductsPage() {
   const low = rows.filter(({ attn }) => attn.includes("low stock")).length;
   const noPhoto = rows.filter(({ attn }) => attn.includes("photo")).length;
   const pendingCount = rows.filter(({ pend }) => pend.length > 0).length;
+  const dupCount = rows.filter(({ dup }) => dup).length;
+  const listedCount = rows.filter(({ p }) => p.listed_only).length;
   const savedDrafts = productDrafts.data?.length ?? 0;
   const archived = (products.data ?? []).filter((p) => p.status === "Archived").length;
   const internalCount = (families.data ?? []).filter(
@@ -376,6 +394,13 @@ function ProductsPage() {
               <Button size="sm" variant="outline" className="rounded-full" asChild>
                 <Link to="/products/new" search={{ photos: true }}>
                   <Plus className="size-4" /> Photos only
+                </Link>
+              </Button>
+            )}
+            {canPublish && (
+              <Button size="sm" variant="outline" className="rounded-full" asChild>
+                <Link to="/products/new" search={{ listing: true }}>
+                  <Plus className="size-4" /> List (not stocked)
                 </Link>
               </Button>
             )}
@@ -431,6 +456,8 @@ function ProductsPage() {
             <option value="">Any status (not archived)</option>
             <option value="ATTN">Needs attention</option>
             <option value="PENDING">Details pending (name, price, vendor, cost)</option>
+            <option value="LISTED">On the catalogue, not stocked</option>
+            <option value="DUPES">Possible duplicates (same vendor &amp; code)</option>
             <option value="PUBLIC">On the catalogue</option>
             <option value="INTERNAL">Internal stock</option>
             {PRODUCT_STATUSES.map((s) => (
@@ -564,6 +591,20 @@ function ProductsPage() {
               </Pill>
             </Link>
           ) : null}
+          {dupCount && search.status !== "DUPES" ? (
+            <button onClick={() => set({ status: "DUPES" })}>
+              <Pill tone="bad" className="cursor-pointer underline-offset-2 hover:underline">
+                {dupCount} possible duplicate{dupCount === 1 ? "" : "s"}
+              </Pill>
+            </button>
+          ) : null}
+          {listedCount && search.status !== "LISTED" ? (
+            <button onClick={() => set({ status: "LISTED" })}>
+              <Pill tone="info" className="cursor-pointer underline-offset-2 hover:underline">
+                {listedCount} listed, not stocked
+              </Pill>
+            </button>
+          ) : null}
           {pendingCount && search.status !== "PENDING" ? (
             <button onClick={() => set({ status: "PENDING" })}>
               <Pill tone="warn" className="cursor-pointer underline-offset-2 hover:underline">
@@ -678,6 +719,16 @@ function ProductsPage() {
                           name needed
                         </Pill>
                       )}
+                      {g.dup && (
+                        <Pill tone="bad" className="w-fit">
+                          duplicate?
+                        </Pill>
+                      )}
+                      {g.listed && (
+                        <Pill tone="info" className="w-fit">
+                          not stocked
+                        </Pill>
+                      )}
                       {g.pend.length > 0 && (
                         <Pill tone="warn" className="w-fit">
                           details pending · {g.pend.join(", ")}
@@ -781,6 +832,7 @@ function ProductsPage() {
             p={sel}
             siblings={siblings}
             allSizes={allSizes}
+            clashes={clashes.get(sel.id) ?? []}
             tab={panelTab}
             setTab={setPanelTab}
             onPick={(id) => set({ sel: id })}
@@ -840,7 +892,7 @@ function ProductBills({ productId }: { productId: string }) {
   );
 }
 
-type Row = { p: Product; attn: string[]; pend: string[] };
+type Row = { p: Product; attn: string[]; pend: string[]; dup: boolean };
 const hasManyFinishes = (items: Row[]) => new Set(items.map((x) => x.p.finish)).size > 1;
 
 export function StatusPill({ s }: { s: string }) {
@@ -873,6 +925,7 @@ function ProductPanel({
   p,
   siblings,
   allSizes,
+  clashes,
   tab,
   setTab,
   onPick,
@@ -884,6 +937,8 @@ function ProductPanel({
   siblings: Product[];
   /** Every size of the design, archived ones included (for the size list). */
   allSizes: Product[];
+  /** Other products with the same vendor + vendor's code (likely duplicates of this one). */
+  clashes: VendorCodeClash[];
   tab: PanelTab;
   setTab: (t: PanelTab) => void;
   onPick: (id: string) => void;
@@ -905,6 +960,7 @@ function ProductPanel({
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const fam = families.data?.find((f) => f.id === p.family_id);
   const [editDetails, setEditDetails] = useState(false);
+  const [mergeInto, setMergeInto] = useState<string | undefined>(undefined);
   const manyFinishes = new Set(siblings.map((x) => x.finish)).size > 1;
   const t = ref_.types.find((x) => x.div === p.div && x.code === p.type);
   const d = ref_.divisions.find((x) => x.code === p.div);
@@ -1261,6 +1317,21 @@ function ProductPanel({
       )}
 
       <CompletePurchase key={p.id} p={p} siblings={siblings} ref_={ref_} canEdit={canEdit} />
+      <ListedNotice p={p} vendors={vendors.data ?? []} />
+      <DuplicateNotice
+        clashes={clashes}
+        products={allProducts.data ?? []}
+        vendors={vendors.data ?? []}
+        onOpen={onPick}
+        onMerge={(code) => {
+          setMergeInto(code);
+          setTab("details");
+          window.setTimeout(
+            () => document.getElementById("merge")?.scrollIntoView({ behavior: "smooth" }),
+            80,
+          );
+        }}
+      />
 
       <div
         className="-mx-1 flex gap-1 overflow-x-auto rounded-full border bg-muted p-1 [scrollbar-width:none]"
@@ -1438,6 +1509,8 @@ function ProductPanel({
           />
           {canEdit && (
             <LinkToProduct
+              key={mergeInto ?? "none"}
+              suggest={mergeInto}
               p={p}
               products={allProducts.data ?? []}
               ref_={ref_}

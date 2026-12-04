@@ -184,14 +184,17 @@ export function LinkToProduct({
   products,
   ref_,
   onDone,
+  suggest,
 }: {
   p: Product;
   products: Product[];
   ref_: RefData;
   onDone: (intoId: string) => void;
+  /** Code of the product to keep, pre-filled (e.g. from a duplicate warning). */
+  suggest?: string | undefined;
 }) {
   const inv = useInvalidate();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(suggest ?? "");
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const code = (q.split(" ")[0] ?? "").trim().toUpperCase();
@@ -232,7 +235,7 @@ export function LinkToProduct({
   }
 
   return (
-    <section className="grid gap-2 rounded-xl border border-dashed p-3">
+    <section id="merge" className="grid scroll-mt-4 gap-2 rounded-xl border border-dashed p-3">
       <h4 className={H}>
         <Link2 className="mr-1 inline size-3.5" />
         Same item as another code?

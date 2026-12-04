@@ -63,8 +63,10 @@ export const Route = createFileRoute("/_app/products_/new")({
     family?: string | undefined;
     quick?: boolean | undefined;
     photos?: boolean | undefined;
+    listing?: boolean | undefined;
     draft?: string | undefined;
   } => ({
+    listing: s["listing"] === true || s["listing"] === "1" || s["listing"] === 1 ? true : undefined,
     photos: s["photos"] === true || s["photos"] === "1" || s["photos"] === 1 ? true : undefined,
     family: typeof s["family"] === "string" ? s["family"] : undefined,
     draft: typeof s["draft"] === "string" ? s["draft"] : undefined,
@@ -134,9 +136,11 @@ function AddProductPage() {
    * bill = bought on a vendor bill (GST, what you owe, cost, vendor); stock = no bill;
    * quick = go live now with stock and selling price — vendor, cost and purchase date later.
    */
-  const [how, setHow] = useState<"bill" | "stock" | "quick" | "photos">(
-    search.photos ? "photos" : search.quick ? "quick" : "bill",
+  const [how, setHow] = useState<"bill" | "stock" | "quick" | "photos" | "listing">(
+    search.photos ? "photos" : search.quick ? "quick" : search.listing ? "listing" : "bill",
   );
+  /** On the catalogue, not in stock: bought from the vendor when ordered (stock stays 0). */
+  const listing = how === "listing";
   const quick = how === "quick";
   /** Photos only: each photo becomes its own product; everything else can come later. */
   const photosMode = how === "photos";
@@ -229,7 +233,7 @@ function AddProductPage() {
               id: row.id,
               vitem: row.vitem,
               desc: "",
-              billed: row.qty.trim() === "" ? "0" : row.qty,
+              billed: listing || row.qty.trim() === "" ? "0" : row.qty,
               received: "",
               cost: quick ? "" : row.cost.trim() || defCost,
               location,
@@ -287,10 +291,11 @@ function AddProductPage() {
             vendors: vendors.data ?? [],
             drafts: drafts.data ?? [],
             draftId,
+            vendorId: vendorId || undefined,
           }),
         ]),
       ),
-    [rows, products.data, vcodes.data, vendors.data, drafts.data, draftId],
+    [rows, products.data, vcodes.data, vendors.data, drafts.data, draftId, vendorId],
   );
 
   // ---- drafts ----
@@ -489,8 +494,10 @@ function AddProductPage() {
         ? "Pick the division and type"
         : !fam && !mat && !photosMode
           ? "Pick the material"
-          : how === "bill" && !vendorId
-            ? "Pick the vendor (or choose 'Already in stock — no bill')"
+          : (how === "bill" || listing) && !vendorId
+            ? listing
+              ? "Pick the vendor you order it from"
+              : "Pick the vendor (or choose 'Already in stock — no bill')"
             : how === "bill" && !refNo.trim()
               ? "Enter the bill / invoice number"
               : "";
@@ -580,11 +587,13 @@ function AddProductPage() {
           vendor_id: vendorId || null,
           bill_no: refNo.trim() || null,
           bill_date: date,
-          notes: photosMode
-            ? "Photo listing — details pending"
-            : quick
-              ? "Quick add — purchase details pending"
-              : "Added from Products",
+          notes: listing
+            ? "Listed on the catalogue — not in stock"
+            : photosMode
+              ? "Photo listing — details pending"
+              : quick
+                ? "Quick add — purchase details pending"
+                : "Added from Products",
           ...(c2
             ? {
                 bill_total: c2.goods,
@@ -620,6 +629,7 @@ function AddProductPage() {
           ...(award ? { award_class: award } : {}),
           ...(custom ? { customisable: true } : {}),
           ...(por ? { price_on_request: true } : {}),
+          ...(listing ? { listed_only: true } : {}),
           ...(gst !== "" ? { gst_manual: true } : {}),
           // No vendor yet: keep the vendor's code on the product so it can be found and matched later.
           ...(!vendorId && row.vitem.trim()
@@ -739,11 +749,13 @@ function AddProductPage() {
       <>
         <PageHead
           title={
-            photosMode
-              ? `${done.length} product${done.length === 1 ? " is" : "s are"} live`
-              : quick
-                ? "Product is live"
-                : "Product added"
+            listing
+              ? `${done.length === 1 ? "Product" : `${done.length} products`} listed on the catalogue`
+              : photosMode
+                ? `${done.length} product${done.length === 1 ? " is" : "s are"} live`
+                : quick
+                  ? "Product is live"
+                  : "Product added"
           }
           lede={
             (photosAdded && photosMode
@@ -877,7 +889,7 @@ function AddProductPage() {
       <Card>
         <CardTitle>How are you adding it?</CardTitle>
         <div
-          className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5"
           role="group"
           aria-label="How it came in"
         >
@@ -902,6 +914,11 @@ function AddProductPage() {
                 "stock",
                 "Already in stock — no bill",
                 "Opening count or samples, with a known cost. Vendor optional.",
+              ],
+              [
+                "listing",
+                "On the catalogue, not in stock",
+                "Vendor, their code, cost, price, sizes, photos — stock 0. Their bill later brings it into stock.",
               ],
             ] as const
           ).map(([k, label, hint]) => (
@@ -1394,16 +1411,22 @@ function AddProductPage() {
                               </Select>
                             </Field>
                           )}
-                          <Field label="Stock">
-                            <TextInput
-                              inputMode="numeric"
-                              placeholder="0"
-                              value={row.qty}
-                              onChange={(e) =>
-                                upd(row.id, { qty: e.target.value.replace(/[^\d]/g, "") })
-                              }
-                            />
-                          </Field>
+                          {listing ? (
+                            <Field label="Stock">
+                              <TextInput value="0" title="Not stocked — stock stays 0" disabled />
+                            </Field>
+                          ) : (
+                            <Field label="Stock">
+                              <TextInput
+                                inputMode="numeric"
+                                placeholder="0"
+                                value={row.qty}
+                                onChange={(e) =>
+                                  upd(row.id, { qty: e.target.value.replace(/[^\d]/g, "") })
+                                }
+                              />
+                            </Field>
+                          )}
                           {!quick && (
                             <Field label="Cost ₹">
                               <TextInput
@@ -1430,7 +1453,15 @@ function AddProductPage() {
                               onChange={(e) => upd(row.id, { mrp: e.target.value })}
                             />
                           </Field>
-                          <Field label={quick ? "Vendor's code" : "Vendor's code (optional)"}>
+                          <Field
+                            label={
+                              listing
+                                ? "Vendor's code (matches their bill later)"
+                                : quick
+                                  ? "Vendor's code"
+                                  : "Vendor's code (optional)"
+                            }
+                          >
                             <TextInput
                               value={row.vitem}
                               onChange={(e) => upd(row.id, { vitem: e.target.value, dupOk: false })}
@@ -1539,7 +1570,13 @@ function AddProductPage() {
               {!quick && (
                 <>
                   <Field
-                    label={how === "bill" ? "Vendor" : "Vendor (optional)"}
+                    label={
+                      how === "bill"
+                        ? "Vendor"
+                        : listing
+                          ? "Vendor you order it from"
+                          : "Vendor (optional)"
+                    }
                     hint={
                       how === "bill" && supply
                         ? SUPPLY_LABEL[supply]
@@ -1549,7 +1586,9 @@ function AddProductPage() {
                     }
                   >
                     <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-                      <option value="">{how === "bill" ? "Select vendor…" : "No vendor"}</option>
+                      <option value="">
+                        {how === "bill" || listing ? "Select vendor…" : "No vendor"}
+                      </option>
                       {(vendors.data ?? [])
                         .filter((v) => v.status !== "Archived")
                         .map((v) => (
@@ -1559,15 +1598,25 @@ function AddProductPage() {
                         ))}
                     </Select>
                   </Field>
-                  <Field
-                    label={how === "bill" ? "Bill / invoice no." : "Reference (optional)"}
-                    hint={how === "bill" ? "As printed on the bill" : "Count sheet, challan no.…"}
-                  >
-                    <TextInput value={refNo} onChange={(e) => setRefNo(e.target.value)} />
-                  </Field>
-                  <Field label={how === "bill" ? "Bill date" : "Date"}>
-                    <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-                  </Field>
+                  {!listing && (
+                    <>
+                      <Field
+                        label={how === "bill" ? "Bill / invoice no." : "Reference (optional)"}
+                        hint={
+                          how === "bill" ? "As printed on the bill" : "Count sheet, challan no.…"
+                        }
+                      >
+                        <TextInput value={refNo} onChange={(e) => setRefNo(e.target.value)} />
+                      </Field>
+                      <Field label={how === "bill" ? "Bill date" : "Date"}>
+                        <TextInput
+                          type="date"
+                          value={date}
+                          onChange={(e) => setDate(e.target.value)}
+                        />
+                      </Field>
+                    </>
+                  )}
                 </>
               )}
               <Field
@@ -1708,7 +1757,11 @@ function AddProductPage() {
         <span className="text-xs text-muted-foreground">
           <b className="block text-base tabular-nums text-foreground">
             {rows.length} product{rows.length === 1 ? "" : "s"} · {units} in stock
-            {quick || photosMode ? " · goes live now" : ` · ${inr(value)} at cost`}
+            {listing
+              ? " · listed, not stocked"
+              : quick || photosMode
+                ? " · goes live now"
+                : ` · ${inr(value)} at cost`}
           </b>
           {headErr ||
             (allErr.length
@@ -1732,7 +1785,7 @@ function AddProductPage() {
           >
             {busy
               ? "Adding…"
-              : `${quick || photosMode ? "Go live with" : "Add"} ${rows.length === 1 ? "product" : `${rows.length} products`}`}
+              : `${listing ? "List" : quick || photosMode ? "Go live with" : "Add"} ${rows.length === 1 ? "product" : `${rows.length} products`}`}
           </Button>
         </span>
       </div>
