@@ -12,8 +12,9 @@ export type VendorCodeClash = {
 const gone = (p: Pick<Product, "status">) => p.status === "Archived" || p.status === "Discontinued";
 
 /**
- * Products that share a vendor + vendor's code with another product — almost always the same item
- * listed twice. Looks at vendor code mappings, codes on that vendor's bills and purchases, and
+ * Products that share a vendor + vendor's code with a product of ANOTHER design — almost always
+ * the same item listed twice. Sizes and colours of one design often share the vendor's code, so
+ * those are never flagged. Looks at vendor code mappings, codes on that vendor's bills and purchases, and
  * codes a product is known by (with its preferred vendor). Archived products are left out.
  */
 export function vendorCodeClashes(
@@ -40,8 +41,11 @@ export function vendorCodeClashes(
   for (const g of groups.values()) {
     if (g.ids.size < 2) continue;
     for (const id of g.ids) {
+      const fam = live.get(id)?.family_id;
+      const others = [...g.ids].filter((x) => x !== id && live.get(x)?.family_id !== fam);
+      if (!others.length) continue;
       const list = out.get(id) ?? [];
-      list.push({ vendorId: g.vendorId, code: g.code, others: [...g.ids].filter((x) => x !== id) });
+      list.push({ vendorId: g.vendorId, code: g.code, others });
       out.set(id, list);
     }
   }

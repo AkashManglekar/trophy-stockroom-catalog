@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, type Division, type Product, type ProductType, type RefData } from "@/lib/domain";
+import {
+  DEFAULT_SETTINGS,
+  type Division,
+  type Product,
+  type ProductType,
+  type RefData,
+} from "@/lib/domain";
 import { computePrice } from "@/lib/pricing";
 import {
   designNameProblem,
@@ -457,10 +463,10 @@ describe("duplicate listings — same vendor + vendor code", () => {
   it("flags products sharing a vendor and code, ignoring case and punctuation", async () => {
     const { vendorCodeClashes } = await import("@/lib/duplicates");
     const products = [
-      prod("a"),
-      prod("b", { alias_codes: ["ess 101"], preferred_vendor_id: "v1" }),
-      prod("c"),
-      prod("d", { status: "Archived" }),
+      prod("a", { family_id: "fa" }),
+      prod("b", { alias_codes: ["ess 101"], preferred_vendor_id: "v1", family_id: "fb" }),
+      prod("c", { family_id: "fc" }),
+      prod("d", { status: "Archived", family_id: "fd" }),
     ];
     const codes = [
       { vendor_id: "v1", vendor_item_code: "ESS-101", product_id: "a" },
@@ -473,5 +479,26 @@ describe("duplicate listings — same vendor + vendor code", () => {
     // Same code from another vendor is a different item; archived products are left out.
     expect(m.has("c")).toBe(false);
     expect(m.has("d")).toBe(false);
+  });
+
+  it("never flags sizes or colours of the same design sharing a vendor's code", async () => {
+    const { vendorCodeClashes } = await import("@/lib/duplicates");
+    const products = [
+      prod("s12", { family_id: "f1" }),
+      prod("s13", { family_id: "f1" }),
+      prod("x", { family_id: "f2" }),
+    ];
+    const codes = [
+      { vendor_id: "v1", vendor_item_code: "X280/1", product_id: "s12" },
+      { vendor_id: "v1", vendor_item_code: "X280/1", product_id: "s13" },
+    ] as never[];
+    expect(vendorCodeClashes(products, codes, []).size).toBe(0);
+    const withOther = [
+      ...codes,
+      { vendor_id: "v1", vendor_item_code: "x280-1", product_id: "x" },
+    ] as never[];
+    const m = vendorCodeClashes(products, withOther, []);
+    expect(m.get("x")?.[0]?.others.sort()).toEqual(["s12", "s13"]);
+    expect(m.get("s12")?.[0]?.others).toEqual(["x"]);
   });
 });
