@@ -1,4 +1,4 @@
--- 0028: Super Admin force delete — removes a product or vendor even with history attached.
+-- 0029: Super Admin force delete — removes a product or vendor even with history attached.
 -- Product: its bill lines, stock history, issues, photos and codes go with it (bill headers stay);
 -- sales keep their lines without the product link. Vendor: bills stay, without a vendor.
 create or replace function public.force_delete_product(p_product uuid)
