@@ -30,7 +30,7 @@ const SORTS = [
   { k: "price-asc", label: "Price: low to high" },
   { k: "price-desc", label: "Price: high to low" },
   { k: "new", label: "Newest first" },
-  { k: "name", label: "Name A–Z" },
+  { k: "name", label: "A–Z" },
 ] as const;
 type Filters = { q: string; g: string; sport: string; price: string; sort: string };
 const NO_FILTERS: Filters = { q: "", g: "", sport: "", price: "", sort: "" };
@@ -147,7 +147,8 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
     if (f.sort === "price-asc") out.sort((a, b) => p(a, false) - p(b, false));
     else if (f.sort === "price-desc") out.sort((a, b) => p(b, true) - p(a, true));
     else if (f.sort === "new") out.sort((a, b) => b.addedAt.localeCompare(a.addedAt));
-    else if (f.sort === "name") out.sort((a, b) => a.name.localeCompare(b.name));
+    else if (f.sort === "name")
+      out.sort((a, b) => (a.name || a.code).localeCompare(b.name || b.code));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.items, f]);
@@ -180,12 +181,12 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
         <div className="mx-auto grid max-w-6xl gap-2.5 px-4 py-3">
           <label className="relative">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <span className="sr-only">Search by code or name</span>
+            <span className="sr-only">Search by product code, sport or size</span>
             <input
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search by code or name"
+              placeholder="Search by product code, sport or size"
               className="h-11 w-full rounded-full border bg-card pl-10 pr-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </label>
@@ -407,7 +408,7 @@ function ItemCard({
               <img
                 key={u}
                 src={`${u}?w=t`}
-                alt={`${it.name} photo ${i + 1}`}
+                alt={`${it.name || it.code} photo ${i + 1}`}
                 loading="lazy"
                 decoding="async"
                 width={480}
@@ -473,7 +474,9 @@ function ItemCard({
           </span>
         </div>
         <div className="grid min-w-0 gap-0.5">
-          <h3 className="wrap-any text-[14.5px] font-bold leading-snug sm:text-base">{it.name}</h3>
+          {it.name && (
+            <h3 className="wrap-any text-[14.5px] font-bold leading-snug sm:text-base">{it.name}</h3>
+          )}
           {variantCaption(it, size) && (
             <span className="text-[12px] text-muted-foreground" aria-live="polite">
               {variantCaption(it, size)}
@@ -490,7 +493,7 @@ function ItemCard({
           <button
             type="button"
             onClick={() =>
-              cart.add({ sku: v.sku, code: it.code, name: it.name, size: v.label, price: v.price })
+              cart.add({ sku: v.sku, code: it.code, name: it.name || it.code, size: v.label, price: v.price })
             }
             className={cn(
               "mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-[12.5px] font-bold",
@@ -517,7 +520,7 @@ const priceOf = (it: CatalogueItem, i: number): number | null =>
 /** Hide descriptions that only repeat the type ("Medal") or a size/colour. */
 const usefulDescription = (it: CatalogueItem) => {
   const d = it.description.trim().toLowerCase();
-  if (!d || d === it.group.toLowerCase() || d === it.name.toLowerCase()) return false;
+  if (!d || d === it.group.toLowerCase() || (!!it.name && d === it.name.toLowerCase())) return false;
   return !it.variants.some((v) => d.endsWith(v.label.toLowerCase()) && v.label);
 };
 const photoIndex = (it: CatalogueItem, i: number) => {
@@ -689,7 +692,7 @@ function Lightbox({
       className="fixed inset-0 z-50 grid grid-rows-[auto_1fr_auto] bg-[#050B1C] text-white"
       role="dialog"
       aria-modal="true"
-      aria-label={`${item.name} photos`}
+      aria-label={`${item.name || item.code} photos`}
     >
       <div
         className="flex items-center justify-between gap-3 px-4 py-3"
@@ -725,7 +728,7 @@ function Lightbox({
             <img
               key={u}
               src={u}
-              alt={`${item.name} photo ${k + 1}`}
+              alt={`${item.name || item.code} photo ${k + 1}`}
               className="h-full w-full flex-[0_0_100%] snap-center object-contain p-2"
             />
           ))}

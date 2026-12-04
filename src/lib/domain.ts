@@ -66,6 +66,8 @@ export type AppSettings = {
   edge_protection: boolean;
   apparel_gst: { threshold: number; low: number; high: number };
   catalogue_divisions: string[];
+  /** Show design names on the public catalogue (off = product code only). */
+  catalogue_show_names: boolean;
   /** State the business is GST-registered in (STATES code) — decides IGST vs CGST+SGST on bills. */
   company_state: string;
   logo_url: string | null;
@@ -94,6 +96,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   edge_protection: false,
   apparel_gst: { threshold: 2500, low: 5, high: 18 },
   catalogue_divisions: ["TR"],
+  catalogue_show_names: false,
   company_state: "MH",
   logo_url: null,
   zoho_templates: {},
@@ -121,6 +124,7 @@ export function normaliseSettings(raw: unknown): AppSettings {
         : {},
     apparel_gst: { ...DEFAULT_SETTINGS.apparel_gst, ...(d.apparel_gst ?? {}) },
     catalogue_divisions: Array.isArray(d.catalogue_divisions) ? d.catalogue_divisions : ["TR"],
+    catalogue_show_names: d.catalogue_show_names === true,
     zoho_templates: d.zoho_templates ?? {},
   };
 }

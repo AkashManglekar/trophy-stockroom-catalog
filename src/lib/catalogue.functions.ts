@@ -16,6 +16,7 @@ export type CatalogueVariant = {
 export type CatalogueItem = {
   /** Design code, shared by all sizes. */
   code: string;
+  /** Design name; "" when the catalogue is set to show product codes only. */
   name: string;
   /** Lowest price across sizes; null when none has a price ("Contact for price"). */
   price: number | null;
@@ -44,7 +45,12 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
   async (): Promise<CatalogueData> => {
     if (memo && Date.now() - memo.at < TTL_MS) return memo.data;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.rpc("get_catalogue");
+    const [{ data, error }, cfg] = await Promise.all([
+      supabaseAdmin.rpc("get_catalogue"),
+      supabaseAdmin.from("app_settings").select("data").eq("id", 1).maybeSingle(),
+    ]);
+    const showNames =
+      (cfg.data?.data as { catalogue_show_names?: unknown } | null)?.catalogue_show_names === true;
     if (error) {
       if (memo) return memo.data; // serve the last good copy rather than an error
       throw new Error("Catalogue is unavailable right now.");
@@ -64,7 +70,7 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
           .filter((n): n is number => n != null && Number.isFinite(n));
         return {
           code: r.code,
-          name: r.name,
+          name: showNames ? r.name : "",
           price: prices.length ? Math.min(...prices) : null,
           maxPrice: prices.length ? Math.max(...prices) : null,
           variants,
