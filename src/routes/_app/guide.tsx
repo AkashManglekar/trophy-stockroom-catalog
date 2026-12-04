@@ -67,7 +67,7 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
             <b>Zoho</b> — vendor and item files in Zoho's exact import layout.
           </li>
           <li>
-            <b>Settings</b> — pricing, catalogue, company GST, team and code lists (owner/editors).
+            <b>Settings</b> — pricing, catalogue, company GST, team and code lists (Super Admin).
           </li>
         </Ul>
       </>
@@ -517,9 +517,10 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
           their login.
         </li>
         <li>
-          Roles: <b>Admin</b> — everything except Settings and Zoho, and approves bills;{" "}
-          <b>Editor</b> — bills, products, prices and settings; <b>Contributor</b> — bills, vendors
-          and photos; <b>Viewer</b> — looks things up.
+          Roles, highest first: <b>Super Admin</b> (the owner) — everything, including Settings,
+          team and Zoho; <b>Admin</b> — everything except Settings and Zoho, approves and edits
+          bills; <b>Editor</b> — bills, products and prices; <b>Contributor</b> — bills, vendors and
+          photos; <b>Viewer</b> — looks things up.
         </li>
         <li>
           If your bills need approval, finish the bill as usual and press Submit for approval. Stock

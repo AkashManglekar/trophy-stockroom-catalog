@@ -48,7 +48,7 @@ export const ROLE_INFO: Record<Exclude<Role, "owner">, { label: string; does: st
   },
   editor: {
     label: "Editor",
-    does: "Adds bills, edits products, prices and settings, archives/deletes products",
+    does: "Adds bills, edits products and prices, archives/deletes products",
   },
   contributor: { label: "Contributor", does: "Adds bills, vendors and product photos" },
   viewer: { label: "Viewer", does: "Looks things up — can't change anything" },

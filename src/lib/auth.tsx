@@ -37,7 +37,7 @@ type AuthState = {
   isAdmin: boolean;
   /** Owner or admin: edit / delete bills, delete vendors. */
   canManageBills: boolean;
-  /** Settings (pricing, codes, divisions, types, lists): owner and editors. */
+  /** Settings (pricing, codes, divisions, types, lists, team) and Zoho: Super Admin only. */
   canConfigure: boolean;
   hasAccess: boolean;
   signOut: () => Promise<void>;
@@ -98,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isOwner: role === "owner",
     isAdmin: role === "admin",
     canManageBills: top,
-    canConfigure: role === "owner" || role === "editor",
+    canConfigure: role === "owner",
     hasAccess: !!role,
     canPublish: pub,
     canApprove: top || (role === "editor" && pub),

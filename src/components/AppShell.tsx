@@ -18,6 +18,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { LOGO_WHITE } from "@/lib/domain";
+import { UpdateNotice } from "@/components/UpdateNotice";
 
 export type NavKey =
   | "/dashboard"
@@ -65,8 +66,8 @@ export function AppShell({
       for (const n of NAV) router.preloadRoute({ to: n.to }).catch(() => undefined);
     });
   }, [router]);
-  // Admins work everywhere except Zoho (Settings only shows their own account).
-  const nav = role === "admin" ? NAV.filter((n) => n.to !== "/export") : NAV;
+  // Zoho is the Super Admin's alone (Settings shows everyone else just their own account).
+  const nav = role === "owner" ? NAV : NAV.filter((n) => n.to !== "/export");
   const extra = nav.filter((n) => !n.main);
   const extraOn = extra.some((n) => path.startsWith(n.to));
   const extraBadge = extra.reduce((a, n) => a + (badges[n.to] ?? 0), 0);
@@ -133,6 +134,7 @@ export function AppShell({
         </div>
       </header>
       <main className="mx-auto grid max-w-6xl gap-5 px-4 py-5 pb-safe lg:pb-12">{children}</main>
+      <UpdateNotice />
       {more && (
         <div
           className="fixed inset-0 z-40 bg-[#050B1C]/40 lg:hidden"

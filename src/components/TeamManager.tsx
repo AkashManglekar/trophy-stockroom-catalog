@@ -260,7 +260,7 @@ function MemberRow({ m, onChange }: { m: Member; onChange: () => void }) {
           </span>
         </div>
         {owner ? (
-          <Pill tone="brand">Owner · super admin</Pill>
+          <Pill tone="brand">Super Admin</Pill>
         ) : !m.role ? (
           <Pill tone="bad">no access</Pill>
         ) : (

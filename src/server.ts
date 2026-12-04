@@ -77,6 +77,11 @@ function cataloguePageKey(request: Request): Request | null {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      // Which build is live — open tabs compare it with their own to offer a refresh.
+      if (new URL(request.url).pathname === "/__build")
+        return new Response(JSON.stringify({ build: BUILD }), {
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
       const key = cataloguePageKey(request);
       const cache = key ? edgeCache() : null;
       if (key && cache) {

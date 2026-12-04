@@ -51,15 +51,15 @@ function useReprice() {
 
 function SettingsPage() {
   const ref = useRefData();
-  const { canConfigure: canEdit, isOwner, isAdmin } = useAuth();
+  const { canConfigure: canEdit, isOwner } = useAuth();
   if (!ref.data) return <Empty>Loading…</Empty>;
-  if (isAdmin)
+  // Settings belong to the Super Admin; everyone else manages just their own account here.
+  if (!isOwner)
     return (
       <>
         <PageHead title="Settings" />
         <Notice>
-          Business settings are managed by the owner and editors. As an admin you can do everything
-          else — products, stock, bills and approvals, sales, vendors.
+          Business settings (pricing, codes, catalogue, team) are managed by the Super Admin.
         </Notice>
         <MyAccount />
       </>
@@ -70,9 +70,6 @@ function SettingsPage() {
         title="Settings"
         lede="Pricing rules, catalogue, team and the code lists every product is built from. Price changes re-price products immediately; product codes never change."
       />
-      {!canEdit && (
-        <Notice>Only the owner and editors can change settings. You can view them.</Notice>
-      )}
       {isOwner && <TeamManager />}
       <CompanyGst ref_={ref.data} ro={!canEdit} />
       <PriceRule ref_={ref.data} ro={!canEdit} />

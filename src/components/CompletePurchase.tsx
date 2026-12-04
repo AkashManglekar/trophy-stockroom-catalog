@@ -140,7 +140,9 @@ export function CompletePurchase({
         )}
       </div>
       {!canEdit && (
-        <p className="text-xs text-muted-foreground">The owner or an editor can fill these in.</p>
+        <p className="text-xs text-muted-foreground">
+          The Super Admin, an admin or an editor can fill these in.
+        </p>
       )}
       {open && (
         <div className="grid gap-3">
