@@ -26,6 +26,7 @@ export type Database = {
           reason: string
           receipt_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -67,17 +68,18 @@ export type Database = {
       }
       app_settings: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           id: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
-          data?: Json
+          data?: NonNullable<Json>
           id?: number
           updated_at?: string | null
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           id?: number
           updated_at?: string | null
         }
@@ -90,7 +92,7 @@ export type Database = {
           created_at: string
           created_by: string
           created_by_email: string | null
-          data: Json
+          data: NonNullable<Json>
           id: string
           line_count: number
           note: string | null
@@ -99,13 +101,14 @@ export type Database = {
           value: number | null
           vendor_name: string | null
         }
+        ComputedFields: never
         Insert: {
           bill_date?: string | null
           bill_no?: string | null
           created_at?: string
           created_by?: string
           created_by_email?: string | null
-          data: Json
+          data: NonNullable<Json>
           id?: string
           line_count?: number
           note?: string | null
@@ -120,7 +123,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           created_by_email?: string | null
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           line_count?: number
           note?: string | null
@@ -143,6 +146,7 @@ export type Database = {
           receipt_id: string
           reference: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -181,11 +185,11 @@ export type Database = {
           bill_no: string | null
           bill_total: number | null
           created_at: string
-          draft: Json
+          draft: NonNullable<Json>
           id: string
           line_count: number | null
           new_codes: number | null
-          payload: Json
+          payload: NonNullable<Json>
           receipt_id: string | null
           receipt_type: string
           review_note: string | null
@@ -199,16 +203,17 @@ export type Database = {
           vendor_id: string | null
           vendor_name: string | null
         }
+        ComputedFields: never
         Insert: {
           bill_date?: string | null
           bill_no?: string | null
           bill_total?: number | null
           created_at?: string
-          draft: Json
+          draft: NonNullable<Json>
           id?: string
           line_count?: number | null
           new_codes?: number | null
-          payload: Json
+          payload: NonNullable<Json>
           receipt_id?: string | null
           receipt_type: string
           review_note?: string | null
@@ -227,11 +232,11 @@ export type Database = {
           bill_no?: string | null
           bill_total?: number | null
           created_at?: string
-          draft?: Json
+          draft?: NonNullable<Json>
           id?: string
           line_count?: number | null
           new_codes?: number | null
-          payload?: Json
+          payload?: NonNullable<Json>
           receipt_id?: string | null
           receipt_type?: string
           review_note?: string | null
@@ -267,6 +272,7 @@ export type Database = {
           next_no: number
           prefix: string
         }
+        ComputedFields: never
         Insert: {
           next_no?: number
           prefix: string
@@ -284,6 +290,7 @@ export type Database = {
           name: string
           sort: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           kind: string
@@ -311,6 +318,7 @@ export type Database = {
           sport: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           code?: string | null
           design_name?: string | null
@@ -352,6 +360,7 @@ export type Database = {
           sort: number
           target_margin: number
         }
+        ComputedFields: never
         Insert: {
           bulk_min_qty?: number
           bulk_pct?: number
@@ -388,6 +397,7 @@ export type Database = {
           lesson_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           done_at?: string | null
           lesson_id: string
@@ -405,7 +415,7 @@ export type Database = {
           created_at: string
           created_by: string
           created_by_email: string | null
-          data: Json
+          data: NonNullable<Json>
           id: string
           mode: string
           note: string | null
@@ -417,11 +427,12 @@ export type Database = {
           updated_by_email: string | null
           vendor_codes: string[]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string
           created_by_email?: string | null
-          data: Json
+          data: NonNullable<Json>
           id?: string
           mode?: string
           note?: string | null
@@ -437,7 +448,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           created_by_email?: string | null
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           mode?: string
           note?: string | null
@@ -461,6 +472,7 @@ export type Database = {
           sort: number
           url: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -530,6 +542,7 @@ export type Database = {
           unit_cost: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           alias_codes?: string[]
           award_class?: string | null
@@ -636,7 +649,7 @@ export type Database = {
           handled_by_email: string | null
           id: string
           internal_notes: string | null
-          items: Json
+          items: NonNullable<Json>
           name: string
           needed_by: string | null
           notes: string | null
@@ -646,6 +659,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string
@@ -654,7 +668,7 @@ export type Database = {
           handled_by_email?: string | null
           id?: string
           internal_notes?: string | null
-          items?: Json
+          items?: NonNullable<Json>
           name: string
           needed_by?: string | null
           notes?: string | null
@@ -672,7 +686,7 @@ export type Database = {
           handled_by_email?: string | null
           id?: string
           internal_notes?: string | null
-          items?: Json
+          items?: NonNullable<Json>
           name?: string
           needed_by?: string | null
           notes?: string | null
@@ -681,42 +695,6 @@ export type Database = {
           ref?: string
           status?: string
           updated_at?: string
-        }
-        Relationships: []
-      }
-      reorder_flags: {
-        Row: {
-          created_at: string
-          created_by: string | null
-          created_by_email: string | null
-          note: string | null
-          product_id: string
-          qty: number | null
-          state: string
-          until: string | null
-          vendor_id: string | null
-        }
-        Insert: {
-          created_at?: string
-          created_by?: string | null
-          created_by_email?: string | null
-          note?: string | null
-          product_id: string
-          qty?: number | null
-          state: string
-          until?: string | null
-          vendor_id?: string | null
-        }
-        Update: {
-          created_at?: string
-          created_by?: string | null
-          created_by_email?: string | null
-          note?: string | null
-          product_id?: string
-          qty?: number | null
-          state?: string
-          until?: string | null
-          vendor_id?: string | null
         }
         Relationships: []
       }
@@ -736,6 +714,7 @@ export type Database = {
           unit_cost: number | null
           vendor_item_code: string | null
         }
+        ComputedFields: never
         Insert: {
           billed_qty?: number | null
           created_new?: boolean
@@ -809,6 +788,7 @@ export type Database = {
           total_cost: number | null
           vendor_id: string | null
         }
+        ComputedFields: never
         Insert: {
           approved_by_email?: string | null
           bill_date?: string | null
@@ -869,6 +849,58 @@ export type Database = {
           },
         ]
       }
+      reorder_flags: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          created_by_email: string | null
+          note: string | null
+          product_id: string
+          qty: number | null
+          state: string
+          until: string | null
+          vendor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string | null
+          note?: string | null
+          product_id: string
+          qty?: number | null
+          state: string
+          until?: string | null
+          vendor_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string | null
+          note?: string | null
+          product_id?: string
+          qty?: number | null
+          state?: string
+          until?: string | null
+          vendor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reorder_flags_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: true
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reorder_flags_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sales_lines: {
         Row: {
           amount: number | null
@@ -884,16 +916,17 @@ export type Database = {
           item_name: string | null
           line_key: string
           note: string | null
-          recorded_by: string | null
           product_id: string | null
           qty: number
           rate: number | null
+          recorded_by: string | null
           sku: string | null
           source: string
           updated_at: string
           zoho_doc_id: string | null
           zoho_item_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           applied_qty?: number
@@ -908,10 +941,10 @@ export type Database = {
           item_name?: string | null
           line_key: string
           note?: string | null
-          recorded_by?: string | null
           product_id?: string | null
           qty?: number
           rate?: number | null
+          recorded_by?: string | null
           sku?: string | null
           source?: string
           updated_at?: string
@@ -932,10 +965,10 @@ export type Database = {
           item_name?: string | null
           line_key?: string
           note?: string | null
-          recorded_by?: string | null
           product_id?: string | null
           qty?: number
           rate?: number | null
+          recorded_by?: string | null
           sku?: string | null
           source?: string
           updated_at?: string
@@ -969,6 +1002,7 @@ export type Database = {
           returned_qty: number
           unit_cost: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1001,7 +1035,15 @@ export type Database = {
           returned_qty?: number
           unit_cost?: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "stock_issues_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       types: {
         Row: {
@@ -1018,6 +1060,7 @@ export type Database = {
           size_unit: string
           uom: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           colour_variants?: boolean
@@ -1066,6 +1109,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           can_publish?: boolean
           created_at?: string
@@ -1097,6 +1141,7 @@ export type Database = {
           vendor_id: string
           vendor_item_code: string | null
         }
+        ComputedFields: never
         Insert: {
           description?: string | null
           id?: string
@@ -1151,6 +1196,7 @@ export type Database = {
           url: string | null
           vendor_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -1206,6 +1252,7 @@ export type Database = {
           receipt_id: string | null
           vendor_id: string
         }
+        ComputedFields: never
         Insert: {
           comment?: string | null
           created_at?: string
@@ -1288,6 +1335,7 @@ export type Database = {
           updated_at: string | null
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           bank_account?: string | null
           bank_holder?: string | null
@@ -1382,6 +1430,7 @@ export type Database = {
           org_name: string | null
           refresh_token: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           client_secret: string
@@ -1414,6 +1463,7 @@ export type Database = {
           kind: string
           records: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by_email?: string | null
@@ -1436,6 +1486,7 @@ export type Database = {
           product_id: string
           zoho_key: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           product_id: string
@@ -1473,7 +1524,23 @@ export type Database = {
           vendor_code: string | null
           vendor_id: string | null
         }
-        Relationships: []
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "receipt_lines_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receipts_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Functions: {
@@ -1505,50 +1572,52 @@ export type Database = {
         Args: { p_draft?: Json; p_id: string; p_payload?: Json }
         Returns: Json
       }
-      can_approve: { Args: never; Returns: boolean }
-      can_contribute: { Args: never; Returns: boolean }
-      can_edit: { Args: never; Returns: boolean }
-      can_publish: { Args: never; Returns: boolean }
-      clear_samples: { Args: never; Returns: string[] }
-      set_placeholder_name: { Args: { p_family: string }; Returns: string }
+      can_approve: { Args: Record<PropertyKey, never>; Returns: boolean }
+      can_configure: { Args: Record<PropertyKey, never>; Returns: boolean }
+      can_contribute: { Args: Record<PropertyKey, never>; Returns: boolean }
+      can_edit: { Args: Record<PropertyKey, never>; Returns: boolean }
+      can_publish: { Args: Record<PropertyKey, never>; Returns: boolean }
+      clear_samples: { Args: Record<PropertyKey, never>; Returns: string[] }
       complete_purchase_details: {
         Args: {
           p_cost: number
-          p_date: string | null
+          p_date: string
           p_product: string
           p_vendor: string
-          p_vendor_code: string | null
+          p_vendor_code: string
         }
         Returns: Json
       }
       delete_bill: { Args: { p_receipt: string }; Returns: string[] }
       delete_product: { Args: { p_product: string }; Returns: string[] }
       delete_vendor: { Args: { p_vendor: string }; Returns: string }
+      edit_variant: {
+        Args: {
+          p_finish: string
+          p_name: string
+          p_product: string
+          p_size: string
+        }
+        Returns: undefined
+      }
       get_catalogue: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           added_at: string
           code: string
           description: string
-          material: string | null
+          material: string
           name: string
           photos: string[]
           price: number
-          sport: string | null
+          sport: string
           type_name: string
           variants: Json
         }[]
       }
-      get_catalogue_logo: { Args: never; Returns: string }
-      is_member: { Args: never; Returns: boolean }
-      map_sale_item: {
-        Args: { p_key: string; p_product: string }
-        Returns: number
-      }
-      edit_variant: {
-        Args: { p_finish: string; p_name: string; p_product: string; p_size: string }
-        Returns: undefined
-      }
+      get_catalogue_logo: { Args: Record<PropertyKey, never>; Returns: string }
+      is_member: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_owner_or_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       issue_stock: {
         Args: {
           p_date?: string
@@ -1560,15 +1629,33 @@ export type Database = {
         }
         Returns: Json
       }
+      map_sale_item: {
+        Args: { p_key: string; p_product: string }
+        Returns: number
+      }
       merge_products: {
         Args: { p_from: string; p_into: string }
         Returns: Json
       }
-      my_role: { Args: never; Returns: Database["public"]["Enums"]["app_role"] }
-      next_vendor_code: { Args: never; Returns: string }
-      owner_email: { Args: never; Returns: string }
+      my_role: {
+        Args: Record<PropertyKey, never>
+        Returns: Database["public"]["Enums"]["app_role"]
+      }
+      next_vendor_code: { Args: Record<PropertyKey, never>; Returns: string }
+      owner_email: { Args: Record<PropertyKey, never>; Returns: string }
       receive_stock: { Args: { payload: Json }; Returns: Json }
       receive_stock_core: { Args: { payload: Json }; Returns: Json }
+      reclassify_design: {
+        Args: {
+          p_div: string
+          p_family: string
+          p_mat: string
+          p_sport: string
+          p_type: string
+        }
+        Returns: Json
+      }
+      refresh_product_cost: { Args: { p_product: string }; Returns: undefined }
       reject_bill: {
         Args: { p_id: string; p_note: string }
         Returns: undefined
@@ -1581,20 +1668,17 @@ export type Database = {
         Args: { p_item_id: string; p_name: string; p_sku: string }
         Returns: string
       }
+      return_issue: {
+        Args: { p_issue: string; p_note?: string; p_qty: number }
+        Returns: undefined
+      }
       reverse_receipt: { Args: { p_receipt: string }; Returns: undefined }
       reverse_receipt_core: { Args: { p_receipt: string }; Returns: undefined }
       set_bill_due: {
         Args: { p_due?: string; p_receipt: string }
         Returns: undefined
       }
-      reclassify_design: {
-        Args: { p_div: string; p_family: string; p_mat: string; p_sport: string; p_type: string }
-        Returns: Json
-      }
-      return_issue: {
-        Args: { p_issue: string; p_note?: string; p_qty: number }
-        Returns: undefined
-      }
+      set_placeholder_name: { Args: { p_family: string }; Returns: string }
       size_label: { Args: { p_size: string; p_unit: string }; Returns: string }
       size_tag: { Args: { p_size: string; p_unit: string }; Returns: string }
       submit_bill: {
@@ -1621,6 +1705,7 @@ export type Database = {
         }
         Returns: string
       }
+      vendor_buys_from: { Args: { p_status: string }; Returns: boolean }
       withdraw_bill: { Args: { p_id: string }; Returns: undefined }
     }
     Enums: {
