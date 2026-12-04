@@ -17,6 +17,8 @@ export type LinePlan = {
   kind: "known" | "link" | "new";
   productId?: string | undefined;
   matchBy?: "code" | "vendor" | undefined;
+  /** The vendor's code is on several sizes / colours and the line doesn't say which: pick one. */
+  choices?: string[] | undefined;
   errors: string[];
   warns: string[];
   received: number | null;
@@ -62,7 +64,7 @@ export function findMatch(
   line: DraftLine,
   vendorId: string,
   ctx: PlanCtx,
-): { productId: string; by: "code" | "vendor" } | null {
+): { productId: string; by: "code" | "vendor"; choices?: string[] | undefined } | null {
   if (line.unmap) return null;
   const own = line.vitem.trim().toUpperCase();
   if (own) {
@@ -73,13 +75,43 @@ export function findMatch(
   }
   if (vendorId && vendorId !== "NEW") {
     const key = matchKey(line.vitem, line.desc);
-    const vc = key
-      ? ctx.vendorCodes.find((v) => v.vendor_id === vendorId && v.match_key === key)
-      : undefined;
-    if (vc && ctx.products.some((p) => p.id === vc.product_id))
-      return { productId: vc.product_id, by: "vendor" };
+    if (!key) return null;
+    const ids = [
+      ...new Set(
+        ctx.vendorCodes
+          .filter((v) => v.vendor_id === vendorId && v.match_key === key)
+          .map((v) => v.product_id),
+      ),
+    ];
+    const cands = ids
+      .map((id) => ctx.products.find((p) => p.id === id))
+      .filter((p): p is Product => !!p);
+    if (!cands.length) return null;
+    if (cands.length === 1) return { productId: cands[0]!.id, by: "vendor" };
+    // Vendor code + size: one code covers every size of a design, so the line's size picks it.
+    const pick = pickVariant(cands, line.cls, ctx.ref);
+    if (pick) return { productId: pick.id, by: "vendor" };
+    const live = cands.filter((p) => p.status !== "Archived" && p.status !== "Discontinued");
+    if (live.length === 1) return { productId: live[0]!.id, by: "vendor" };
+    return { productId: "", by: "vendor", choices: (live.length ? live : cands).map((p) => p.id) };
   }
   return null;
+}
+
+/** The one candidate matching the line's size (and colour, when given), if the line names one. */
+export function pickVariant(
+  cands: Product[],
+  cls: { size: string; finish: string },
+  ref: RefData,
+): Product | undefined {
+  if (!cls.size.trim() && !cls.finish) return undefined;
+  const hits = cands.filter((p) => {
+    const unit = ref.types.find((t) => t.div === p.div && t.code === p.type)?.size_unit ?? "none";
+    const sizeOk = !cls.size.trim() || normaliseSize(cls.size, unit) === p.size;
+    const finOk = !cls.finish || cls.finish === p.finish;
+    return sizeOk && finOk;
+  });
+  return hits.length === 1 ? hits[0] : undefined;
 }
 
 export function planDraft(d: Draft, ctx: PlanCtx): Record<string, LinePlan> {
@@ -117,20 +149,29 @@ export function planDraft(d: Draft, ctx: PlanCtx): Record<string, LinePlan> {
 
     // Vendors use one code for every size of a design: a code that points at another size of the
     // design this line adds to means "new size", not "same product".
-    const hit = findMatch(l, d.vendorId, ctx);
-    const hitP = hit ? ctx.products.find((x) => x.id === hit.productId) : undefined;
+    const hit = l.mode === "link" && l.linkId ? null : findMatch(l, d.vendorId, ctx);
+    const hitPs = (hit?.choices ?? (hit ? [hit.productId] : []))
+      .map((id) => ctx.products.find((x) => x.id === id))
+      .filter((x): x is Product => !!x);
     const intoFam = l.cls.family.startsWith("f:") ? l.cls.family.slice(2) : "";
     const lineType = ref.types.find((x) => x.div === l.cls.div && x.code === l.cls.type);
+    const sameVariant = (x: Product) =>
+      normaliseSize(l.cls.size, lineType?.size_unit ?? "none") === x.size &&
+      (!l.cls.finish || l.cls.finish === x.finish);
+    const inFam = hitPs.filter((x) => x.family_id === intoFam);
     const otherVariant =
-      !!hitP &&
-      !!intoFam &&
-      hitP.family_id === intoFam &&
-      l.mode !== "link" &&
-      !(
-        normaliseSize(l.cls.size, lineType?.size_unit ?? "none") === hitP.size &&
-        (!l.cls.finish || l.cls.finish === hitP.finish)
-      );
+      !!intoFam && l.mode !== "link" && inFam.length > 0 && !inFam.some(sameVariant);
     const match = otherVariant ? null : hit;
+    if (match?.choices) {
+      P.kind = "link";
+      P.choices = match.choices;
+      const names = match.choices
+        .map((id) => ctx.products.find((p) => p.id === id))
+        .map((p) => (p ? `${p.code}` : ""))
+        .filter(Boolean);
+      P.errors.push(`this vendor code is on several sizes (${names.join(", ")}) — pick the size`);
+      return;
+    }
     if (!isBill && (match || l.mode === "link")) {
       const pid = match?.productId ?? l.linkId;
       const code = ctx.products.find((x) => x.id === pid)?.code ?? "This item";

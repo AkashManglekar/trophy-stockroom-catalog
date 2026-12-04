@@ -502,3 +502,82 @@ describe("duplicate listings — same vendor + vendor code", () => {
     expect(m.get("s12")?.[0]?.others).toEqual(["x"]);
   });
 });
+
+describe("vendor code + size", () => {
+  const p = (id: string, size: string, extra: Partial<Product> = {}) =>
+    ({
+      id,
+      code: `TC-1005-${size}`,
+      div: "TR",
+      type: "CUP",
+      size,
+      finish: "GD",
+      family_id: "f1",
+      status: "Active",
+      alias_codes: [],
+      friendly_name: `Cup ${size}`,
+      spec_code: `TR-CUP-MT-CRK-005-${size}-GD`,
+      stock: 3,
+      ...extra,
+    }) as Product;
+  const products = [p("a", "011"), p("b", "014")];
+  const vendorCodes = [
+    { vendor_id: "v1", match_key: "c:sw-1105", product_id: "a" },
+    { vendor_id: "v1", match_key: "c:sw-1105", product_id: "b" },
+  ] as never[];
+  const families = [
+    {
+      id: "f1",
+      div: "TR",
+      type: "CUP",
+      mat: "MT",
+      sport: "CRK",
+      code: "TC-1005",
+      design_no: 5,
+      design_name: "",
+    },
+  ] as never[];
+  const ctx = { ref, products, families, vendorCodes, counters: {} };
+  const line = (size: string, family = "new") =>
+    newLine({
+      vitem: "SW-1105",
+      billed: "2",
+      cost: "400",
+      mode: "new",
+      cls: {
+        div: "TR",
+        type: "CUP",
+        mat: "MT",
+        sport: "CRK",
+        size,
+        finish: "GD",
+        family,
+        designName: "",
+        description: "",
+        internal: "",
+      },
+    });
+  const plan = (l: ReturnType<typeof newLine>) =>
+    planDraft({ ...newDraft(), type: "bill", vendorId: "v1", lines: [l] }, ctx)[l.id]!;
+
+  it("picks the size the line names", () => {
+    const r = plan(line("14"));
+    expect(r.kind).toBe("known");
+    expect(r.productId).toBe("b");
+  });
+  it("asks which size when the line doesn't say", () => {
+    const r = plan(line(""));
+    expect(r.choices).toEqual(["a", "b"]);
+    expect(r.errors.some((e) => e.includes("pick the size"))).toBe(true);
+  });
+  it("a size the design doesn't have yet becomes a new size, not a match", () => {
+    const r = plan(line("18", "f:f1"));
+    expect(r.kind).toBe("new");
+    expect(r.choices).toBeUndefined();
+  });
+  it("uses the size picked by hand", () => {
+    const r = plan({ ...line(""), mode: "link", linkId: "a" });
+    expect(r.kind).toBe("link");
+    expect(r.productId).toBe("a");
+  });
+});

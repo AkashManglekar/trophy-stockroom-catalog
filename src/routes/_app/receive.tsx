@@ -1242,6 +1242,8 @@ function LineCard({
         <span className="code-tag text-xs text-muted-foreground">#{i + 1}</span>
         {P.kind === "known" ? (
           <Pill tone="ok">Known</Pill>
+        ) : P.choices?.length ? (
+          <Pill tone="warn">Pick size</Pill>
         ) : P.kind === "link" ? (
           <Pill tone="info">Link</Pill>
         ) : (
@@ -1347,6 +1349,33 @@ function LineCard({
         </p>
       )}
 
+      {P.choices && P.choices.length > 0 && (
+        <div className="grid gap-2 rounded-lg border border-warning bg-warning/10 p-2.5 text-sm">
+          <b>This vendor code is on several sizes — which one is this?</b>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Pick the size">
+            {P.choices.map((id) => {
+              const x = prodById.get(id);
+              if (!x) return null;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={false}
+                  className="rounded-full border bg-card px-3 py-1 text-xs font-semibold hover:border-primary"
+                  onClick={() => updLine(l.id, { mode: "link", linkId: id })}
+                >
+                  {x.code}
+                  {variantLabel(x, ref) ? ` · ${variantLabel(x, ref)}` : ""} · stock {x.stock}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-xs text-muted-foreground">
+            A size that isn't listed? Choose “New” and add it to the design.
+          </span>
+        </div>
+      )}
       {P.kind === "known" && prod && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-muted p-2.5">
           <Thumb url={thumbOf(prod.id)} label={prod.code} />
