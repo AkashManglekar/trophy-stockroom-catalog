@@ -81,8 +81,8 @@ export function CompletePurchase({
           p_product: x.id,
           p_vendor: vendorId,
           p_cost: num(r.cost)!,
-          p_date: date || null,
-          p_vendor_code: r.vcode.trim() || null,
+          p_date: (date || null) as string, // function accepts null
+          p_vendor_code: (r.vcode.trim() || null) as string, // function accepts null
         });
         if (error) throw new Error(`${x.code}: ${error.message}`);
       }

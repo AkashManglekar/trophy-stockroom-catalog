@@ -171,7 +171,7 @@ export async function saveProductDraft(args: {
     units: form.rows.reduce((a, r) => a + (Number(r.qty) || 0), 0),
     vendor_codes: [...new Set(form.rows.map((r) => r.vitem.trim()).filter(Boolean))],
     photo_paths: form.photos.map((p) => p.path),
-    data: form as unknown as Json,
+    data: form as unknown as NonNullable<Json>,
     updated_at: new Date().toISOString(),
     updated_by_email: args.email,
   };

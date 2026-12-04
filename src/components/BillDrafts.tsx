@@ -28,7 +28,7 @@ export async function parkDraft(
     bill_date: d.billDate || null,
     line_count: d.lines.length,
     value: meta.value || null,
-    data: data as unknown as Json,
+    data: data as unknown as NonNullable<Json>,
     updated_at: new Date().toISOString(),
     updated_by_email: meta.email,
     ...(meta.note !== undefined ? { note: meta.note.trim() || null } : {}),
