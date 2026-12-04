@@ -925,7 +925,9 @@ function BillEditor({
 
 /** Due date, what's paid and what's left, with payment entries. */
 function BillPayments({ b }: { b: BillWithLines }) {
-  const { canEdit, email } = useAuth();
+  const { canEdit, email, isOwner } = useAuth();
+  const [settling, setSettling] = useState(false);
+  const [remark, setRemark] = useState("");
   const payments = usePayments();
   const inv = useInvalidate();
   const mine = (payments.data ?? []).filter((p) => p.receipt_id === b.id);
@@ -964,6 +966,32 @@ function BillPayments({ b }: { b: BillWithLines }) {
     toast.success(`Payment of ${inr(amount)} recorded`);
     setAdding(false);
     setF({ amount: "", paid_on: today(), mode: "UPI", reference: "", note: "" });
+    await inv("payments");
+  }
+  // Super Admin: close the balance with just a remark — no amount split, mode or reference.
+  async function settle() {
+    if (!remark.trim()) {
+      toast.error("Add a remark, e.g. settled in cash with the next order");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("bill_payments").insert({
+      receipt_id: b.id,
+      amount: m.balance,
+      paid_on: today(),
+      mode: "Settled",
+      reference: null,
+      note: remark.trim(),
+      created_by_email: email,
+    });
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`Bill settled (${inr(m.balance)})`);
+    setSettling(false);
+    setRemark("");
     await inv("payments");
   }
   async function remove(id: string) {
@@ -1112,15 +1140,54 @@ function BillPayments({ b }: { b: BillWithLines }) {
             </div>
           </div>
         ) : (
-          <Button
-            size="sm"
-            variant="outline"
-            className="w-fit rounded-full"
-            onClick={() => setAdding(true)}
-          >
-            <Plus className="size-4" /> Record payment
-          </Button>
+          <span className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-fit rounded-full"
+              onClick={() => setAdding(true)}
+            >
+              <Plus className="size-4" /> Record payment
+            </Button>
+            {isOwner && !settling && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="w-fit rounded-full"
+                onClick={() => setSettling(true)}
+              >
+                Settle with a remark
+              </Button>
+            )}
+          </span>
         ))}
+      {isOwner && settling && m.balance > 0.5 && (
+        <div className="grid gap-2 rounded-lg border bg-muted/30 p-2.5">
+          <Field
+            label={`Settle the balance of ${inr(m.balance)} — remark`}
+            hint="Marks the bill paid without payment details. Shows as “Settled” in the payments."
+          >
+            <TextInput
+              value={remark}
+              placeholder="e.g. adjusted against credit note / settled in cash"
+              onChange={(e) => setRemark(e.target.value)}
+            />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" className="rounded-full" disabled={busy} onClick={settle}>
+              Settle bill
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="rounded-full"
+              onClick={() => setSettling(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -18,7 +18,7 @@ import {
 import { PAY_LABEL, PAY_TONE, billMoney, vendorBusiness } from "@/lib/finance";
 import { blankVendor } from "@/lib/draft";
 import { isArchivedVendor, vendorIssues } from "@/lib/gst";
-import { Card, CardTitle, Code, Empty, PageHead, Pill } from "@/components/kit";
+import { Card, CardTitle, Code, Empty, PageHead, Pill, Field, TextInput } from "@/components/kit";
 import { VendorForm, vendorRow, vendorValues, type VendorValues } from "@/components/VendorForm";
 import { Button } from "@/components/ui/button";
 import { VendorNotes, vendorFilePaths } from "@/components/VendorNotes";
@@ -206,7 +206,7 @@ function VendorsPage() {
 }
 
 function VendorPanel({ v, onClose }: { v: Vendor; onClose: () => void }) {
-  const { canContribute, canEdit, canManageBills: isOwner } = useAuth();
+  const { canContribute, canEdit, canManageBills: isOwner, isOwner: superAdmin } = useAuth();
   const bills = useBills();
   const [sureDel, setSureDel] = useState(false);
   const billCount = (bills.data ?? []).filter((b) => b.vendor_id === v.id).length;
@@ -230,7 +230,17 @@ function VendorPanel({ v, onClose }: { v: Vendor; onClose: () => void }) {
     }
     setSureDel(false);
     const files = await vendorFilePaths(v.id);
-    const { error } = await supabase.rpc("delete_vendor", { p_vendor: v.id });
+    const force = superAdmin && billCount > 0;
+    if (
+      force &&
+      !window.confirm(
+        `Force delete ${v.code}? Its ${billCount} bill(s) stay, but without a vendor; its codes, notes and reviews are deleted. This can't be undone.`,
+      )
+    )
+      return;
+    const { error } = force
+      ? await supabase.rpc("force_delete_vendor", { p_vendor: v.id })
+      : await supabase.rpc("delete_vendor", { p_vendor: v.id });
     if (error) {
       toast.error(error.message);
       return;
@@ -404,16 +414,18 @@ function VendorPanel({ v, onClose }: { v: Vendor; onClose: () => void }) {
                 size="sm"
                 variant={sureDel ? "destructive" : "ghost"}
                 className="rounded-full"
-                disabled={billCount > 0}
+                disabled={billCount > 0 && !superAdmin}
                 title={billCount ? `Has ${billCount} bill(s) — archive instead` : undefined}
                 onClick={remove}
               >
                 <Trash2 className="size-4" />
-                {billCount
+                {billCount && !superAdmin
                   ? `Delete — not possible, ${billCount} bill${billCount === 1 ? "" : "s"}`
                   : sureDel
-                    ? `Yes, delete ${v.code}`
-                    : "Delete vendor"}
+                    ? `Yes, ${billCount ? "force " : ""}delete ${v.code}`
+                    : billCount
+                      ? "Force delete vendor"
+                      : "Delete vendor"}
               </Button>
             )}
           </div>
@@ -428,6 +440,44 @@ function VendorBusiness({ v }: { v: Vendor }) {
   const bills = useBills();
   const payments = usePayments();
   const reviews = useReviews();
+  const { isOwner, email } = useAuth();
+  const inv = useInvalidate();
+  const [settling, setSettling] = useState(false);
+  const [remark, setRemark] = useState("");
+  const [busy, setBusy] = useState(false);
+  // Super Admin: close every open bill of this vendor with just a remark.
+  async function settleAll() {
+    if (!remark.trim()) {
+      toast.error("Add a remark");
+      return;
+    }
+    const open = (bills.data ?? [])
+      .filter((x) => x.vendor_id === v.id && x.receipt_type === "bill" && !x.reversed_at)
+      .map((x) => ({ x, m: billMoney(x, payments.data ?? []) }))
+      .filter(({ m }) => m.balance > 0.5);
+    if (!open.length) return;
+    setBusy(true);
+    const { error } = await supabase.from("bill_payments").insert(
+      open.map(({ x, m }) => ({
+        receipt_id: x.id,
+        amount: m.balance,
+        paid_on: new Date().toISOString().slice(0, 10),
+        mode: "Settled",
+        reference: null,
+        note: remark.trim(),
+        created_by_email: email,
+      })),
+    );
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`${open.length} bill${open.length === 1 ? "" : "s"} settled`);
+    setSettling(false);
+    setRemark("");
+    await inv("payments");
+  }
   const b = vendorBusiness(v.id, bills.data ?? [], payments.data ?? [], reviews.data ?? []);
   const vb = (bills.data ?? []).filter((x) => x.vendor_id === v.id && x.receipt_type === "bill");
   const vr = (reviews.data ?? []).filter((r) => r.vendor_id === v.id);
@@ -464,6 +514,46 @@ function VendorBusiness({ v }: { v: Vendor }) {
           </div>
         ))}
       </div>
+      {isOwner && b.owed > 0.5 && (
+        <div className="grid gap-2">
+          {!settling ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-fit rounded-full"
+              onClick={() => setSettling(true)}
+            >
+              Settle all open bills ({inr(b.owed)}) with a remark
+            </Button>
+          ) : (
+            <div className="grid gap-2 rounded-lg border bg-muted/30 p-2.5">
+              <Field
+                label={`Settle ${inr(b.owed)} across open bills — remark`}
+                hint="Marks every open bill of this vendor paid without payment details (shows as “Settled”)."
+              >
+                <TextInput
+                  value={remark}
+                  placeholder="e.g. full and final settlement agreed on call"
+                  onChange={(e) => setRemark(e.target.value)}
+                />
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" className="rounded-full" disabled={busy} onClick={settleAll}>
+                  Settle bills
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="rounded-full"
+                  onClick={() => setSettling(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">
         {b.products} products · {b.units} units received
         {b.shortUnits ? ` · ${b.shortUnits} short-supplied` : ""}

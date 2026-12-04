@@ -63,6 +63,7 @@ import { BulkAdjust, StockAdjustForm } from "@/components/StockAdjust";
 import { AddStockForm } from "@/components/AddStock";
 import { EditDetails } from "@/components/EditDetails";
 import { CompletePurchase } from "@/components/CompletePurchase";
+import { SizesManager, deleteProduct } from "@/components/SizesManager";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { publicCatalogueUrl } from "@/lib/hosts";
@@ -322,6 +323,12 @@ function ProductsPage() {
         )
         .sort((a, b) => a.size.localeCompare(b.size) || a.finish.localeCompare(b.finish))
     : [];
+  const allSizes = sel
+    ? (products.data ?? [])
+        .filter((x) => x.family_id === sel.family_id)
+        .sort((a, b) => a.size.localeCompare(b.size) || a.finish.localeCompare(b.finish))
+    : [];
+  const [panelTab, setPanelTab] = useState<PanelTab>("details");
   const open = (g: (typeof groups)[number]) =>
     set({ sel: g.items.find((x) => x.p.id === sel?.id)?.p.id ?? g.items[0]!.p.id });
   const grid = search.view !== "list";
@@ -773,6 +780,9 @@ function ProductsPage() {
             key={sel.id}
             p={sel}
             siblings={siblings}
+            allSizes={allSizes}
+            tab={panelTab}
+            setTab={setPanelTab}
             onPick={(id) => set({ sel: id })}
             ref_={ref.data}
             photos={photoMap.get(sel.id) ?? []}
@@ -851,9 +861,20 @@ export function StatusPill({ s }: { s: string }) {
   );
 }
 
+const PANEL_TABS = [
+  ["details", "Details"],
+  ["money", "Money"],
+  ["stock", "Stock"],
+  ["sourcing", "Sourcing"],
+] as const;
+type PanelTab = (typeof PANEL_TABS)[number][0];
+
 function ProductPanel({
   p,
   siblings,
+  allSizes,
+  tab,
+  setTab,
   onPick,
   ref_,
   photos,
@@ -861,12 +882,16 @@ function ProductPanel({
 }: {
   p: Product;
   siblings: Product[];
+  /** Every size of the design, archived ones included (for the size list). */
+  allSizes: Product[];
+  tab: PanelTab;
+  setTab: (t: PanelTab) => void;
   onPick: (id: string) => void;
   ref_: RefData;
   photos: Photo[];
   onClose: () => void;
 }) {
-  const { canContribute, canEdit, canPublish } = useAuth();
+  const { canContribute, canEdit, canPublish, isOwner } = useAuth();
   const families = useFamilies();
   const vendors = useVendors();
   const vcodes = useVendorCodes();
@@ -894,17 +919,12 @@ function ProductPanel({
       return;
     }
     setDeleting(true);
-    const { data, error } = await supabase.rpc("delete_product", { p_product: p.id });
+    const ok = await deleteProduct(p, isOwner);
     setDeleting(false);
     setSureDel(false);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    if (data?.length) await supabase.storage.from("media").remove(withThumbs(data));
-    toast.success(`${p.code} deleted`);
+    if (!ok) return;
     onClose();
-    inv("products", "photos", "vendor_codes");
+    inv("products", "photos", "vendor_codes", "families");
   }
 
   // Selling GST: follows the GST % on the latest bill line unless set by hand (owner/editor).
@@ -1156,29 +1176,19 @@ function ProductPanel({
         <StatusPill s={p.status} />
         {p.is_sample && <Pill>sample</Pill>}
       </div>
-      {fam && (
-        <CatalogueVisibility
-          internal={!!fam.internal}
-          divOnCatalogue={ref_.settings.catalogue_divisions.includes(p.div)}
-          divName={d?.name ?? p.div}
-          sizes={siblings.length}
-          canEdit={canEdit}
-          onChange={setInternal}
-        />
-      )}
 
       {main && urls[main.path ?? ""] ? (
         <div className="relative">
           <img
             src={urls[main.path ?? ""]}
             alt={p.friendly_name}
-            className="aspect-[4/3] w-full cursor-zoom-in rounded-xl border bg-white object-contain"
+            className="h-56 w-full cursor-zoom-in rounded-xl border bg-white object-contain"
             onClick={() => setBig(urls[main.path ?? ""] ?? null)}
           />
           <BrandMark size="sm" />
         </div>
       ) : (
-        <div className="grid aspect-[4/3] place-items-center rounded-xl border bg-muted p-4 text-center text-sm text-muted-foreground">
+        <div className="grid h-24 place-items-center rounded-xl border bg-muted p-4 text-center text-sm text-muted-foreground">
           <span>
             <strong className="block">No photo yet</strong>Add one so staff can confirm this item by
             sight.
@@ -1252,412 +1262,477 @@ function ProductPanel({
 
       <CompletePurchase key={p.id} p={p} siblings={siblings} ref_={ref_} canEdit={canEdit} />
 
-      <section className="grid gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
-            What it is
-          </h4>
-          {canEdit && !editDetails && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 rounded-full px-3 text-xs"
-              onClick={() => setEditDetails(true)}
-            >
-              Edit details
-            </Button>
-          )}
-        </div>
-        {editDetails && (
-          <EditDetails
-            key={p.id}
-            p={p}
-            fam={fam}
-            siblings={siblings}
-            ref_={ref_}
-            onClose={() => setEditDetails(false)}
-          />
-        )}
-        <dl className="grid grid-cols-[minmax(110px,max-content)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
-          <dt className="text-muted-foreground">Spec code</dt>
-          <dd className="code-tag wrap-any">{p.spec_code}</dd>
-          <dt className="text-muted-foreground">Division</dt>
-          <dd>{d?.name}</dd>
-          <dt className="text-muted-foreground">Type</dt>
-          <dd>{t?.name}</dd>
-          <dt className="text-muted-foreground">Material</dt>
-          <dd>{ref_.materials.find((m) => m.code === p.mat)?.name}</dd>
-          <dt className="text-muted-foreground">Sport</dt>
-          <dd>{ref_.sports.find((m) => m.code === p.sport)?.name}</dd>
-          <dt className="text-muted-foreground">Size</dt>
-          <dd>{sizeLabel(p.size, t?.size_unit ?? "none", ref_.sizes) || "—"}</dd>
-          <dt className="text-muted-foreground">Finish</dt>
-          <dd>{ref_.finishes.find((m) => m.code === p.finish)?.name}</dd>
-          <dt className="text-muted-foreground">HSN</dt>
-          <dd>{t?.hsn || "—"}</dd>
-          <dt className="text-muted-foreground">Selling GST</dt>
-          <dd>
-            <SellingGst
-              p={p}
+      <div
+        className="-mx-1 flex gap-1 overflow-x-auto rounded-full border bg-muted p-1 [scrollbar-width:none]"
+        role="tablist"
+        aria-label="Product sections"
+      >
+        {PANEL_TABS.map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={cn(
+              "shrink-0 flex-1 rounded-full px-3 py-1.5 text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground",
+              tab === k && "bg-card text-primary shadow-sm",
+            )}
+          >
+            {label}
+            {k === "stock" ? ` · ${p.stock}` : ""}
+          </button>
+        ))}
+      </div>
+
+      {tab === "details" && (
+        <>
+          {fam && (
+            <CatalogueVisibility
+              internal={!!fam.internal}
+              divOnCatalogue={ref_.settings.catalogue_divisions.includes(p.div)}
+              divName={d?.name ?? p.div}
               sizes={siblings.length}
-              lastBillGst={lastBillGst}
               canEdit={canEdit}
-              onSet={setGst}
+              onChange={setInternal}
             />
-          </dd>
-        </dl>
-      </section>
-
-      <section className="grid gap-2">
-        <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
-          Money
-        </h4>
-        <dl className="grid grid-cols-[minmax(110px,max-content)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm tabular-nums">
-          <dt className="text-muted-foreground">Unit cost</dt>
-          <dd>
-            {inr(p.unit_cost)}
-            {p.preferred_vendor_id && (
-              <span className="text-xs text-muted-foreground">
-                {" "}
-                · {vendors.data?.find((v) => v.id === p.preferred_vendor_id)?.display_name} (lowest
-                vendor)
-              </span>
-            )}
-          </dd>
-          <dt className="text-muted-foreground">Bill charges</dt>
-          <dd>
-            {p.extra_cost != null ? (
-              `${inr(p.extra_cost)} / unit (that vendor's last bill)`
-            ) : (
-              <span className="text-muted-foreground">estimated freight + packaging</span>
-            )}
-          </dd>
-          <dt className="text-muted-foreground">Landed</dt>
-          <dd>{inr(live?.landed)}</dd>
-          <dt className="text-muted-foreground">Price rule</dt>
-          <dd>
-            {live?.rule}
-            {live?.belowCost && (
-              <Pill tone="bad" className="ml-1">
-                below cost
-              </Pill>
-            )}
-          </dd>
-          <dt className="text-muted-foreground">Selling ex-GST</dt>
-          <dd>
-            {inr(live?.selling)} ({pct(live?.margin)} margin)
-          </dd>
-          <dt className="text-muted-foreground">Price (MRP)</dt>
-          <dd>{inr(live?.mrp)}</dd>
-          <dt className="text-muted-foreground">Floor</dt>
-          <dd>{inr(live?.floor)}</dd>
-          <dt className="text-muted-foreground">Bulk</dt>
-          <dd>
-            {inr(live?.bulk)} at {live?.bulkMin}+
-          </dd>
-        </dl>
-      </section>
-
-      <section className="grid gap-2">
-        <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
-          Pricing
-        </h4>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Price rule">
-            <Select
-              disabled={ro}
-              value={p.price_mode}
-              onChange={(e) =>
-                save(
-                  {
-                    price_mode: e.target.value,
-                    price_value:
-                      e.target.value === "auto"
-                        ? null
-                        : e.target.value === "mrp"
-                          ? (p.mrp ?? p.price_value)
-                          : e.target.value === "fixed" && p.price_mode === "mrp"
-                            ? p.selling
-                            : p.price_value,
-                  },
-                  "Price rule updated",
-                )
-              }
-            >
-              <option value="auto">Automatic</option>
-              <option value="mult">Custom multiplier</option>
-              <option value="margin">Custom margin %</option>
-              <option value="fixed">Fixed selling price</option>
-              <option value="mrp">Fixed MRP (incl. GST)</option>
-            </Select>
-          </Field>
-          {p.price_mode !== "auto" && (
-            <Field
-              label={
-                p.price_mode === "mult"
-                  ? "× landed"
-                  : p.price_mode === "margin"
-                    ? "Margin %"
-                    : p.price_mode === "mrp"
-                      ? "MRP ₹ incl. GST"
-                      : "Selling ₹ before GST"
-              }
-            >
-              <TextInput
-                disabled={ro}
-                inputMode="decimal"
-                defaultValue={p.price_value ?? ""}
-                onBlur={(e) => {
-                  const v = num(e.target.value);
-                  if (v == null || v <= 0) {
-                    toast.error("Enter a positive number");
-                    return;
-                  }
-                  if (p.price_mode === "mult" && v <= 1) {
-                    toast.error("Multiplier must be more than 1");
-                    return;
-                  }
-                  if (p.price_mode === "margin" && v >= 100) {
-                    toast.error("Margin must be under 100");
-                    return;
-                  }
-                  if (v !== p.price_value) save({ price_value: v }, "Price updated");
-                }}
-              />
-            </Field>
           )}
-        </div>
-        <label className="flex w-fit items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
-            disabled={ro}
-            checked={p.price_on_request}
-            onChange={(e) => setPriceOnRequest(e.target.checked)}
-          />
-          <span>
-            <b>Contact for price</b> on the catalogue — for customised items. Applies to every size
-            of this design; the price above still guides sales.
-          </span>
-        </label>
-      </section>
-
-      <section className="grid gap-2" id="stock">
-        <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
-          Stock · {p.stock} {t?.uom}
-        </h4>
-        {canPublish && p.status !== "Archived" && (
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/sales"
-              search={{ sell: p.id }}
-              className="inline-flex w-fit items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-accent-foreground hover:bg-accent/90"
-            >
-              <ShoppingCart className="size-4" /> Sell this
-            </Link>
-            {p.stock > 0 && (
-              <Link
-                to="/issued"
-                search={{ issue: p.id }}
-                className="inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold uppercase tracking-wide hover:border-primary"
-              >
-                <Shirt className="size-4" /> Issue to someone
-              </Link>
+          <section className="grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
+                What it is
+              </h4>
+              {canEdit && !editDetails && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 rounded-full px-3 text-xs"
+                  onClick={() => setEditDetails(true)}
+                >
+                  Edit details
+                </Button>
+              )}
+            </div>
+            {editDetails && (
+              <EditDetails
+                key={p.id}
+                p={p}
+                fam={fam}
+                siblings={siblings}
+                ref_={ref_}
+                onClose={() => setEditDetails(false)}
+              />
             )}
-            <Link
-              to="/products/new"
-              search={{ family: p.family_id }}
-              className="inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold uppercase tracking-wide hover:border-primary"
-            >
-              <Plus className="size-4" /> Add a size / colour
-            </Link>
-          </div>
-        )}
-        {!t?.is_service && canPublish && p.status !== "Archived" && (
-          <AddStockForm key={p.id} p={p} ref_={ref_} />
-        )}
-        {!t?.is_service && canPublish && (
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Correct stock — returns, found, damaged, recount
-          </span>
-        )}
-        {!t?.is_service &&
-          (canPublish ? (
-            <StockAdjustForm p={p} unit={t?.uom} />
-          ) : canContribute ? (
+            <dl className="grid grid-cols-[minmax(110px,max-content)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-muted-foreground">Spec code</dt>
+              <dd className="code-tag wrap-any">{p.spec_code}</dd>
+              <dt className="text-muted-foreground">Division</dt>
+              <dd>{d?.name}</dd>
+              <dt className="text-muted-foreground">Type</dt>
+              <dd>{t?.name}</dd>
+              <dt className="text-muted-foreground">Material</dt>
+              <dd>{ref_.materials.find((m) => m.code === p.mat)?.name}</dd>
+              <dt className="text-muted-foreground">Sport</dt>
+              <dd>{ref_.sports.find((m) => m.code === p.sport)?.name}</dd>
+              <dt className="text-muted-foreground">Size</dt>
+              <dd>{sizeLabel(p.size, t?.size_unit ?? "none", ref_.sizes) || "—"}</dd>
+              <dt className="text-muted-foreground">Finish</dt>
+              <dd>{ref_.finishes.find((m) => m.code === p.finish)?.name}</dd>
+              <dt className="text-muted-foreground">HSN</dt>
+              <dd>{t?.hsn || "—"}</dd>
+            </dl>
+          </section>
+
+          <section className="grid gap-3">
+            <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
+              Details
+            </h4>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Design name (whole family)" className="col-span-2">
+                <TextInput
+                  disabled={ro}
+                  defaultValue={fam?.design_name ?? ""}
+                  onBlur={(e) => rename(e.target.value)}
+                />
+              </Field>
+              <Field label="Status">
+                <Select
+                  disabled={ro}
+                  value={p.status}
+                  onChange={(e) => save({ status: e.target.value })}
+                >
+                  {PRODUCT_STATUSES.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </Select>
+              </Field>
+              <ReorderLevelField
+                p={p}
+                ref_={ref_}
+                ro={ro}
+                onSave={(v) =>
+                  save(
+                    { reorder_point: v },
+                    v === 0
+                      ? "No low-stock reminders for this product"
+                      : v == null
+                        ? "Follows the category's low-stock level"
+                        : `Reminds at ${v} or fewer`,
+                  )
+                }
+              />
+              <Field label="Shelf location">
+                <TextInput
+                  disabled={ro}
+                  defaultValue={p.location ?? ""}
+                  onBlur={(e) => {
+                    if (e.target.value !== (p.location ?? ""))
+                      save({ location: e.target.value || null });
+                  }}
+                />
+              </Field>
+              <Field label="Award class">
+                <Select
+                  disabled={ro}
+                  value={p.award_class ?? ""}
+                  onChange={(e) => save({ award_class: e.target.value || null })}
+                >
+                  <option value="">—</option>
+                  {AWARD_CLASSES.map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Customisable">
+                <Select
+                  disabled={ro}
+                  value={p.customisable ? "Y" : "N"}
+                  onChange={(e) => save({ customisable: e.target.value === "Y" })}
+                >
+                  <option value="N">No</option>
+                  <option value="Y">Yes</option>
+                </Select>
+              </Field>
+              <Field label="Customer description" className="col-span-2">
+                <TextInput
+                  disabled={ro}
+                  defaultValue={p.description ?? ""}
+                  onBlur={(e) => {
+                    if (e.target.value !== (p.description ?? ""))
+                      save({ description: e.target.value || null });
+                  }}
+                />
+              </Field>
+            </div>
             <p className="text-xs text-muted-foreground">
-              Stock changes need publish rights — ask the owner.
+              Changes save when you leave a field. The code never changes and is never reused.
             </p>
-          ) : null)}
-        {(adj.data ?? []).length ? (
-          <ul className="grid gap-1 text-xs">
-            {adj.data!.map((a) => (
-              <li key={a.id} className="flex flex-wrap gap-x-2">
-                <span className="tabular-nums font-semibold">
-                  {a.qty > 0 ? "+" : ""}
-                  {a.qty}
-                </span>
-                <span>
-                  {a.reason}
-                  {a.note ? ` · ${a.note}` : ""}
-                </span>
-                <span className="text-muted-foreground">
-                  {String(a.created_at).slice(0, 10)} · {a.created_by_email}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Stock = everything received minus adjustments. Sales are recorded in Zoho.
-          </p>
-        )}
-      </section>
+          </section>
 
-      <ProductBills productId={p.id} />
-
-      <ProductSourcing p={p} />
-
-      <section className="grid gap-3">
-        <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
-          Details
-        </h4>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Design name (whole family)" className="col-span-2">
-            <TextInput
-              disabled={ro}
-              defaultValue={fam?.design_name ?? ""}
-              onBlur={(e) => rename(e.target.value)}
-            />
-          </Field>
-          <Field label="Status">
-            <Select
-              disabled={ro}
-              value={p.status}
-              onChange={(e) => save({ status: e.target.value })}
-            >
-              {PRODUCT_STATUSES.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Unit cost ₹" hint="Follows the lowest vendor price on bills">
-            <TextInput
-              disabled={ro}
-              inputMode="decimal"
-              defaultValue={p.unit_cost ?? ""}
-              onBlur={(e) => {
-                const v = num(e.target.value);
-                if (v !== p.unit_cost) save({ unit_cost: v }, "Cost updated — re-priced");
-              }}
-            />
-          </Field>
-          <ReorderLevelField
+          <SizesManager
             p={p}
+            all={allSizes}
             ref_={ref_}
-            ro={ro}
-            onSave={(v) =>
-              save(
-                { reorder_point: v },
-                v === 0
-                  ? "No low-stock reminders for this product"
-                  : v == null
-                    ? "Follows the category's low-stock level"
-                    : `Reminds at ${v} or fewer`,
-              )
-            }
+            manyFinishes={manyFinishes}
+            onPick={onPick}
+            onClose={onClose}
           />
-          <Field label="Shelf location">
-            <TextInput
-              disabled={ro}
-              defaultValue={p.location ?? ""}
-              onBlur={(e) => {
-                if (e.target.value !== (p.location ?? ""))
-                  save({ location: e.target.value || null });
-              }}
+          {canEdit && (
+            <LinkToProduct
+              p={p}
+              products={allProducts.data ?? []}
+              ref_={ref_}
+              onDone={(id) => onPick(id)}
             />
-          </Field>
-          <Field label="Award class">
-            <Select
-              disabled={ro}
-              value={p.award_class ?? ""}
-              onChange={(e) => save({ award_class: e.target.value || null })}
-            >
-              <option value="">—</option>
-              {AWARD_CLASSES.map((a) => (
-                <option key={a}>{a}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Customisable">
-            <Select
-              disabled={ro}
-              value={p.customisable ? "Y" : "N"}
-              onChange={(e) => save({ customisable: e.target.value === "Y" })}
-            >
-              <option value="N">No</option>
-              <option value="Y">Yes</option>
-            </Select>
-          </Field>
-          <Field label="Customer description" className="col-span-2">
-            <TextInput
-              disabled={ro}
-              defaultValue={p.description ?? ""}
-              onBlur={(e) => {
-                if (e.target.value !== (p.description ?? ""))
-                  save({ description: e.target.value || null });
-              }}
-            />
-          </Field>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Changes save when you leave a field. The code never changes and is never reused.
-        </p>
-      </section>
+          )}
 
-      {canEdit && (
-        <LinkToProduct
-          p={p}
-          products={allProducts.data ?? []}
-          ref_={ref_}
-          onDone={(id) => onPick(id)}
-        />
+          {canEdit && (
+            <section className="grid gap-2 rounded-xl border border-dashed p-3">
+              <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
+                Remove from use
+              </h4>
+              <p className="text-xs text-muted-foreground">
+                <b>Archive</b> hides it everywhere (list, catalogue, Zoho shows it inactive) but
+                keeps its history — you can restore it. <b>Delete</b> erases it completely and only
+                works for items never received on a bill and with zero stock, e.g. a mistake or
+                sample
+                {isOwner
+                  ? " — as Super Admin you can force delete anything (you'll be asked to confirm)"
+                  : ""}
+                .
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {p.status !== "Archived" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full"
+                    onClick={() => save({ status: "Archived" }, `${p.code} archived`)}
+                  >
+                    <Archive className="size-4" /> Archive
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="rounded-full text-destructive"
+                  disabled={deleting}
+                  onClick={remove}
+                  onBlur={() => setSureDel(false)}
+                >
+                  <Trash2 className="size-4" />{" "}
+                  {deleting ? "Deleting…" : sureDel ? `Tap again to delete ${p.code}` : "Delete"}
+                </Button>
+              </div>
+            </section>
+          )}
+        </>
       )}
 
-      {canEdit && (
-        <section className="grid gap-2 rounded-xl border border-dashed p-3">
-          <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
-            Remove from use
-          </h4>
-          <p className="text-xs text-muted-foreground">
-            <b>Archive</b> hides it everywhere (list, catalogue, Zoho shows it inactive) but keeps
-            its history — you can restore it. <b>Delete</b> erases it completely and only works for
-            items never received on a bill and with zero stock, e.g. a mistake or sample.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {p.status !== "Archived" && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full"
-                onClick={() => save({ status: "Archived" }, `${p.code} archived`)}
+      {tab === "money" && (
+        <>
+          <section className="grid gap-2">
+            <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
+              Money
+            </h4>
+            <dl className="grid grid-cols-[minmax(110px,max-content)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm tabular-nums">
+              <dt className="text-muted-foreground">Selling GST</dt>
+              <dd>
+                <SellingGst
+                  p={p}
+                  sizes={siblings.length}
+                  lastBillGst={lastBillGst}
+                  canEdit={canEdit}
+                  onSet={setGst}
+                />
+              </dd>
+              <dt className="text-muted-foreground">Unit cost</dt>
+              <dd>
+                {inr(p.unit_cost)}
+                {p.preferred_vendor_id && (
+                  <span className="text-xs text-muted-foreground">
+                    {" "}
+                    · {vendors.data?.find((v) => v.id === p.preferred_vendor_id)?.display_name}{" "}
+                    (lowest vendor)
+                  </span>
+                )}
+              </dd>
+              <dt className="text-muted-foreground">Bill charges</dt>
+              <dd>
+                {p.extra_cost != null ? (
+                  `${inr(p.extra_cost)} / unit (that vendor's last bill)`
+                ) : (
+                  <span className="text-muted-foreground">estimated freight + packaging</span>
+                )}
+              </dd>
+              <dt className="text-muted-foreground">Landed</dt>
+              <dd>{inr(live?.landed)}</dd>
+              <dt className="text-muted-foreground">Price rule</dt>
+              <dd>
+                {live?.rule}
+                {live?.belowCost && (
+                  <Pill tone="bad" className="ml-1">
+                    below cost
+                  </Pill>
+                )}
+              </dd>
+              <dt className="text-muted-foreground">Selling ex-GST</dt>
+              <dd>
+                {inr(live?.selling)} ({pct(live?.margin)} margin)
+              </dd>
+              <dt className="text-muted-foreground">Price (MRP)</dt>
+              <dd>{inr(live?.mrp)}</dd>
+              <dt className="text-muted-foreground">Floor</dt>
+              <dd>{inr(live?.floor)}</dd>
+              <dt className="text-muted-foreground">Bulk</dt>
+              <dd>
+                {inr(live?.bulk)} at {live?.bulkMin}+
+              </dd>
+            </dl>
+          </section>
+
+          <section className="grid gap-2">
+            <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
+              Pricing
+            </h4>
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                className="col-span-2"
+                label="Unit cost ₹"
+                hint="Follows the lowest vendor price on bills"
               >
-                <Archive className="size-4" /> Archive
-              </Button>
+                <TextInput
+                  disabled={ro}
+                  inputMode="decimal"
+                  defaultValue={p.unit_cost ?? ""}
+                  onBlur={(e) => {
+                    const v = num(e.target.value);
+                    if (v !== p.unit_cost) save({ unit_cost: v }, "Cost updated — re-priced");
+                  }}
+                />
+              </Field>
+              <Field label="Price rule">
+                <Select
+                  disabled={ro}
+                  value={p.price_mode}
+                  onChange={(e) =>
+                    save(
+                      {
+                        price_mode: e.target.value,
+                        price_value:
+                          e.target.value === "auto"
+                            ? null
+                            : e.target.value === "mrp"
+                              ? (p.mrp ?? p.price_value)
+                              : e.target.value === "fixed" && p.price_mode === "mrp"
+                                ? p.selling
+                                : p.price_value,
+                      },
+                      "Price rule updated",
+                    )
+                  }
+                >
+                  <option value="auto">Automatic</option>
+                  <option value="mult">Custom multiplier</option>
+                  <option value="margin">Custom margin %</option>
+                  <option value="fixed">Fixed selling price</option>
+                  <option value="mrp">Fixed MRP (incl. GST)</option>
+                </Select>
+              </Field>
+              {p.price_mode !== "auto" && (
+                <Field
+                  label={
+                    p.price_mode === "mult"
+                      ? "× landed"
+                      : p.price_mode === "margin"
+                        ? "Margin %"
+                        : p.price_mode === "mrp"
+                          ? "MRP ₹ incl. GST"
+                          : "Selling ₹ before GST"
+                  }
+                >
+                  <TextInput
+                    disabled={ro}
+                    inputMode="decimal"
+                    defaultValue={p.price_value ?? ""}
+                    onBlur={(e) => {
+                      const v = num(e.target.value);
+                      if (v == null || v <= 0) {
+                        toast.error("Enter a positive number");
+                        return;
+                      }
+                      if (p.price_mode === "mult" && v <= 1) {
+                        toast.error("Multiplier must be more than 1");
+                        return;
+                      }
+                      if (p.price_mode === "margin" && v >= 100) {
+                        toast.error("Margin must be under 100");
+                        return;
+                      }
+                      if (v !== p.price_value) save({ price_value: v }, "Price updated");
+                    }}
+                  />
+                </Field>
+              )}
+            </div>
+            <label className="flex w-fit items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                disabled={ro}
+                checked={p.price_on_request}
+                onChange={(e) => setPriceOnRequest(e.target.checked)}
+              />
+              <span>
+                <b>Contact for price</b> on the catalogue — for customised items. Applies to every
+                size of this design; the price above still guides sales.
+              </span>
+            </label>
+          </section>
+        </>
+      )}
+
+      {tab === "stock" && (
+        <>
+          <section className="grid gap-2" id="stock">
+            <h4 className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">
+              Stock · {p.stock} {t?.uom}
+            </h4>
+            {canPublish && p.status !== "Archived" && (
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  to="/sales"
+                  search={{ sell: p.id }}
+                  className="inline-flex w-fit items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-accent-foreground hover:bg-accent/90"
+                >
+                  <ShoppingCart className="size-4" /> Sell this
+                </Link>
+                {p.stock > 0 && (
+                  <Link
+                    to="/issued"
+                    search={{ issue: p.id }}
+                    className="inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold uppercase tracking-wide hover:border-primary"
+                  >
+                    <Shirt className="size-4" /> Issue to someone
+                  </Link>
+                )}
+                <Link
+                  to="/products/new"
+                  search={{ family: p.family_id, quick: true }}
+                  className="inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold uppercase tracking-wide hover:border-primary"
+                >
+                  <Plus className="size-4" /> Add a size / colour (no bill needed)
+                </Link>
+              </div>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              className="rounded-full text-destructive"
-              disabled={deleting}
-              onClick={remove}
-              onBlur={() => setSureDel(false)}
-            >
-              <Trash2 className="size-4" />{" "}
-              {deleting ? "Deleting…" : sureDel ? `Tap again to delete ${p.code}` : "Delete"}
-            </Button>
-          </div>
-        </section>
+            {!t?.is_service && canPublish && p.status !== "Archived" && (
+              <AddStockForm key={p.id} p={p} ref_={ref_} />
+            )}
+            {!t?.is_service && canPublish && (
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Correct stock — returns, found, damaged, recount
+              </span>
+            )}
+            {!t?.is_service &&
+              (canPublish ? (
+                <StockAdjustForm p={p} unit={t?.uom} />
+              ) : canContribute ? (
+                <p className="text-xs text-muted-foreground">
+                  Stock changes need publish rights — ask the owner.
+                </p>
+              ) : null)}
+            {(adj.data ?? []).length ? (
+              <ul className="grid gap-1 text-xs">
+                {adj.data!.map((a) => (
+                  <li key={a.id} className="flex flex-wrap gap-x-2">
+                    <span className="tabular-nums font-semibold">
+                      {a.qty > 0 ? "+" : ""}
+                      {a.qty}
+                    </span>
+                    <span>
+                      {a.reason}
+                      {a.note ? ` · ${a.note}` : ""}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {String(a.created_at).slice(0, 10)} · {a.created_by_email}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Stock = everything received minus adjustments. Sales are recorded in Zoho.
+              </p>
+            )}
+          </section>
+        </>
+      )}
+
+      {tab === "sourcing" && (
+        <>
+          <ProductSourcing p={p} />
+
+          <ProductBills productId={p.id} />
+        </>
       )}
 
       {big && (
