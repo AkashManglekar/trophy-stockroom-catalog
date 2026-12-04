@@ -206,7 +206,7 @@ function VendorsPage() {
 }
 
 function VendorPanel({ v, onClose }: { v: Vendor; onClose: () => void }) {
-  const { canContribute, canEdit, isOwner } = useAuth();
+  const { canContribute, canEdit, canManageBills: isOwner } = useAuth();
   const bills = useBills();
   const [sureDel, setSureDel] = useState(false);
   const billCount = (bills.data ?? []).filter((b) => b.vendor_id === v.id).length;

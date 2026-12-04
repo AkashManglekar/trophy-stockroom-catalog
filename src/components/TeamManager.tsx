@@ -73,8 +73,9 @@ export function TeamManager() {
       </CardTitle>
       <p className="text-sm text-muted-foreground">
         Only you ({OWNER_EMAIL}) can add people — there is no public sign-up. Anyone who adds bills
-        either <b>publishes directly</b> (stock updates at once) or <b>needs approval</b> (you, or
-        an editor who publishes directly, approve it first).
+        either <b>publishes directly</b> (stock updates at once) or <b>needs approval</b> (you, an
+        admin, or an editor who publishes directly, approve it first). <b>Admins</b> can do
+        everything except Settings and Zoho.
       </p>
       {adding && (
         <AddMember
@@ -189,7 +190,7 @@ function AddMember({ onDone }: { onDone: () => void }) {
             ))}
           </Select>
         </Field>
-        {f.role !== "viewer" && (
+        {f.role !== "viewer" && f.role !== "admin" && (
           <Field label="Bills">
             <BillAccess value={f.canPublish} onChange={(v) => setF({ ...f, canPublish: v })} />
           </Field>
@@ -265,10 +266,14 @@ function MemberRow({ m, onChange }: { m: Member; onChange: () => void }) {
         ) : (
           <>
             <Pill>{ROLE_INFO[m.role as Assignable].label}</Pill>
-            {m.role !== "viewer" && (
-              <Pill tone={m.canPublish ? "ok" : "warn"}>
-                {m.canPublish ? "publishes bills" : "bills need approval"}
-              </Pill>
+            {m.role === "admin" ? (
+              <Pill tone="ok">publishes &amp; approves bills</Pill>
+            ) : (
+              m.role !== "viewer" && (
+                <Pill tone={m.canPublish ? "ok" : "warn"}>
+                  {m.canPublish ? "publishes bills" : "bills need approval"}
+                </Pill>
+              )
             )}
           </>
         )}
@@ -314,7 +319,7 @@ function MemberRow({ m, onChange }: { m: Member; onChange: () => void }) {
                   ))}
                 </Select>
               </Field>
-              {m.role && m.role !== "viewer" && (
+              {m.role && m.role !== "viewer" && m.role !== "admin" && (
                 <Field label="Bills">
                   <BillAccess
                     value={m.canPublish}

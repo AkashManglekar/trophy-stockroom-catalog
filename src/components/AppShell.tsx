@@ -65,7 +65,9 @@ export function AppShell({
       for (const n of NAV) router.preloadRoute({ to: n.to }).catch(() => undefined);
     });
   }, [router]);
-  const extra = NAV.filter((n) => !n.main);
+  // Admins work everywhere except Zoho (Settings only shows their own account).
+  const nav = role === "admin" ? NAV.filter((n) => n.to !== "/export") : NAV;
+  const extra = nav.filter((n) => !n.main);
   const extraOn = extra.some((n) => path.startsWith(n.to));
   const extraBadge = extra.reduce((a, n) => a + (badges[n.to] ?? 0), 0);
   return (
@@ -88,7 +90,7 @@ export function AppShell({
             </span>
           </Link>
           <nav className="ml-auto hidden gap-0.5 lg:flex" aria-label="Sections">
-            {NAV.map((n) => {
+            {nav.map((n) => {
               const on = path.startsWith(n.to);
               const b = badges[n.to];
               return (
@@ -172,32 +174,34 @@ export function AppShell({
         style={{ paddingBottom: "calc(6px + env(safe-area-inset-bottom))" }}
         aria-label="Sections"
       >
-        {NAV.filter((n) => n.main).map((n) => {
-          const on = path.startsWith(n.to);
-          const b = badges[n.to];
-          const I = n.icon;
-          return (
-            <Link
-              key={n.to}
-              to={n.to}
-              onClick={() => setMore(false)}
-              className={cn(
-                "grid min-w-0 justify-items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-bold uppercase tracking-wide",
-                on ? "bg-white/15" : "opacity-75",
-              )}
-            >
-              <span className="relative">
-                <I className={cn("size-[22px]", on && "text-accent")} />
-                {b ? (
-                  <span className="absolute -right-3 -top-1.5 min-w-4 rounded-full bg-warning px-1 text-center text-[9px] leading-4 text-warning-foreground">
-                    {b}
-                  </span>
-                ) : null}
-              </span>
-              <span className="max-w-full truncate">{n.short}</span>
-            </Link>
-          );
-        })}
+        {nav
+          .filter((n) => n.main)
+          .map((n) => {
+            const on = path.startsWith(n.to);
+            const b = badges[n.to];
+            const I = n.icon;
+            return (
+              <Link
+                key={n.to}
+                to={n.to}
+                onClick={() => setMore(false)}
+                className={cn(
+                  "grid min-w-0 justify-items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-bold uppercase tracking-wide",
+                  on ? "bg-white/15" : "opacity-75",
+                )}
+              >
+                <span className="relative">
+                  <I className={cn("size-[22px]", on && "text-accent")} />
+                  {b ? (
+                    <span className="absolute -right-3 -top-1.5 min-w-4 rounded-full bg-warning px-1 text-center text-[9px] leading-4 text-warning-foreground">
+                      {b}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="max-w-full truncate">{n.short}</span>
+              </Link>
+            );
+          })}
         <button
           onClick={() => setMore((v) => !v)}
           aria-expanded={more}

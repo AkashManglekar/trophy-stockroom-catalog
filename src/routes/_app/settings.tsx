@@ -51,8 +51,19 @@ function useReprice() {
 
 function SettingsPage() {
   const ref = useRefData();
-  const { canEdit, isOwner } = useAuth();
+  const { canConfigure: canEdit, isOwner, isAdmin } = useAuth();
   if (!ref.data) return <Empty>Loading…</Empty>;
+  if (isAdmin)
+    return (
+      <>
+        <PageHead title="Settings" />
+        <Notice>
+          Business settings are managed by the owner and editors. As an admin you can do everything
+          else — products, stock, bills and approvals, sales, vendors.
+        </Notice>
+        <MyAccount />
+      </>
+    );
   return (
     <>
       <PageHead

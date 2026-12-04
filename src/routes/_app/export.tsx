@@ -27,7 +27,15 @@ export const Route = createFileRoute("/_app/export")({
 
 function ExportPage() {
   const ref = useRefData();
+  const { isAdmin } = useAuth();
   if (!ref.data) return <Empty>Loading…</Empty>;
+  if (isAdmin)
+    return (
+      <>
+        <PageHead title="Zoho export" />
+        <Notice>Zoho is managed by the owner.</Notice>
+      </>
+    );
   return (
     <>
       <PageHead

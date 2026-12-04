@@ -32,7 +32,7 @@ export const ISSUE_PURPOSES = [
   "Other",
 ];
 export const PAY_MODES = ["UPI", "NEFT / RTGS", "IMPS", "Cash", "Cheque", "Card", "Other"];
-export type Role = "owner" | "editor" | "contributor" | "viewer";
+export type Role = "owner" | "admin" | "editor" | "contributor" | "viewer";
 
 /** The only account that can ever be owner (super admin). Enforced in the database too. */
 /** Brand logos (public/brand). White for blue/dark backgrounds, blue for light ones. */
@@ -42,6 +42,10 @@ export const LOGO_MARK = "/brand/sportagon-mark.png";
 
 export const OWNER_EMAIL = "akash@sportagon.in";
 export const ROLE_INFO: Record<Exclude<Role, "owner">, { label: string; does: string }> = {
+  admin: {
+    label: "Admin",
+    does: "Everything except Settings and Zoho — approves, edits and deletes bills, deletes vendors",
+  },
   editor: {
     label: "Editor",
     does: "Adds bills, edits products, prices and settings, archives/deletes products",

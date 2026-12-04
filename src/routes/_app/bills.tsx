@@ -257,7 +257,7 @@ function BillPanel({
   prodById: Map<string, Product>;
   onClose: () => void;
 }) {
-  const { isOwner, canPublish } = useAuth();
+  const { canManageBills: isOwner, canPublish } = useAuth();
   const inv = useInvalidate();
   const ref = useRefData();
   const [editing, setEditing] = useState(false);

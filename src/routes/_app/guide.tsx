@@ -48,7 +48,7 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
           </li>
           <li>
             <b>Bills</b> — every bill with its lines, charges and GST; payments, due dates and
-            delivery ratings. The owner can edit, reverse or delete a bill.
+            delivery ratings. The owner or an admin can edit, reverse or delete a bill.
           </li>
           <li>
             <b>Products</b> — one listing per design with its sizes; open any code for cost, price,
@@ -452,9 +452,9 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
     body: (
       <Ul>
         <li>
-          Bill wrong → <b>Bills</b> → open it. The owner can <b>Edit</b> (vendor, bill no., date,
-          charges, GST, each line's cost and quantities), <b>Reverse</b> (takes its stock out, keeps
-          history) or <b>Delete</b> it.
+          Bill wrong → <b>Bills</b> → open it. The owner or an admin can <b>Edit</b> (vendor, bill
+          no., date, charges, GST, each line's cost and quantities), <b>Reverse</b> (takes its stock
+          out, keeps history) or <b>Delete</b> it.
         </li>
         <li>
           Damaged, lost or count differs → Products → open item → Stock → Remove or Set count with a
@@ -515,6 +515,11 @@ const LESSONS: { id: string; title: string; body: ReactNode }[] = [
         <li>
           There is no sign-up. The owner adds each person in Settings → Team & access and shares
           their login.
+        </li>
+        <li>
+          Roles: <b>Admin</b> — everything except Settings and Zoho, and approves bills;{" "}
+          <b>Editor</b> — bills, products, prices and settings; <b>Contributor</b> — bills, vendors
+          and photos; <b>Viewer</b> — looks things up.
         </li>
         <li>
           If your bills need approval, finish the bill as usual and press Submit for approval. Stock

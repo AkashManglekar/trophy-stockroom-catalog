@@ -15,7 +15,7 @@ export type Member = {
 };
 
 type Assignable = Exclude<Role, "owner">;
-const ASSIGNABLE: Assignable[] = ["editor", "contributor", "viewer"];
+const ASSIGNABLE: Assignable[] = ["admin", "editor", "contributor", "viewer"];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const BAN_FOREVER = "876000h";
 
@@ -114,7 +114,7 @@ export const createMember = createServerFn({ method: "POST" })
         user_id: made.user.id,
         email,
         role,
-        can_publish: role !== "viewer" && !!data.canPublish,
+        can_publish: role === "admin" || (role !== "viewer" && !!data.canPublish),
         full_name: fullName || null,
       },
       { onConflict: "user_id" },
@@ -138,7 +138,7 @@ export const updateMember = createServerFn({ method: "POST" })
         user_id: u.id,
         email: (u.email ?? "").toLowerCase(),
         role,
-        can_publish: role !== "viewer" && !!data.canPublish,
+        can_publish: role === "admin" || (role !== "viewer" && !!data.canPublish),
         full_name: String(data.fullName ?? "").trim() || null,
       },
       { onConflict: "user_id" },

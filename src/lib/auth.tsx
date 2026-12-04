@@ -33,6 +33,12 @@ type AuthState = {
   /** Can approve other people's bills. */
   canApprove: boolean;
   isOwner: boolean;
+  /** Admin: everything the owner does except Settings and Zoho. */
+  isAdmin: boolean;
+  /** Owner or admin: edit / delete bills, delete vendors. */
+  canManageBills: boolean;
+  /** Settings (pricing, codes, divisions, types, lists): owner and editors. */
+  canConfigure: boolean;
   hasAccess: boolean;
   signOut: () => Promise<void>;
 };
@@ -81,7 +87,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
   const role = roleQ.data?.role ?? null;
-  const pub = role === "owner" || (!!roleQ.data?.canPublish && role !== "viewer");
+  const top = role === "owner" || role === "admin";
+  const pub = top || (!!roleQ.data?.canPublish && role !== "viewer");
   const value: AuthState = {
     session,
     loading: loading || (!!userId && roleQ.isLoading),
@@ -89,11 +96,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: session?.user.email ?? null,
     role,
     isOwner: role === "owner",
+    isAdmin: role === "admin",
+    canManageBills: top,
+    canConfigure: role === "owner" || role === "editor",
     hasAccess: !!role,
     canPublish: pub,
-    canApprove: role === "owner" || (role === "editor" && pub),
-    canEdit: role === "owner" || role === "editor",
-    canContribute: role === "owner" || role === "editor" || role === "contributor",
+    canApprove: top || (role === "editor" && pub),
+    canEdit: top || role === "editor",
+    canContribute: top || role === "editor" || role === "contributor",
     signOut: async () => {
       clearPersisted();
       await supabase.auth.signOut();
