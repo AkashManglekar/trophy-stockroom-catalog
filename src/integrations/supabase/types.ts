@@ -1581,8 +1581,6 @@ export type Database = {
       can_edit: { Args: Record<PropertyKey, never>; Returns: boolean }
       can_publish: { Args: Record<PropertyKey, never>; Returns: boolean }
       clear_samples: { Args: Record<PropertyKey, never>; Returns: string[] }
-      force_delete_product: { Args: { p_product: string }; Returns: string[] }
-      force_delete_vendor: { Args: { p_vendor: string }; Returns: string }
       complete_purchase_details: {
         Args: {
           p_cost: number
@@ -1605,6 +1603,8 @@ export type Database = {
         }
         Returns: undefined
       }
+      force_delete_product: { Args: { p_product: string }; Returns: string[] }
+      force_delete_vendor: { Args: { p_vendor: string }; Returns: string }
       get_catalogue: {
         Args: Record<PropertyKey, never>
         Returns: {
