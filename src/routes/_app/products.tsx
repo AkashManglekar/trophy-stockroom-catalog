@@ -268,7 +268,10 @@ function ProductsPage() {
           key: k,
           items,
           code: fam?.code ?? items[0]!.p.code,
-          name: fam?.design_name || items[0]!.p.friendly_name,
+          name: ref.data?.settings.show_names ? fam?.design_name || items[0]!.p.friendly_name : "",
+          typeName:
+            ref.data?.types.find((t) => t.div === items[0]!.p.div && t.code === items[0]!.p.type)
+              ?.name ?? "",
           minP: prices.length ? Math.min(...prices) : null,
           maxP: prices.length ? Math.max(...prices) : null,
           stock: items.reduce((a, x) => a + x.p.stock, 0),
@@ -298,7 +301,7 @@ function ProductsPage() {
         const byCode = a.code.localeCompare(b.code, undefined, { numeric: true });
         switch (search.sort) {
           case "name":
-            return a.name.localeCompare(b.name) || byCode;
+            return (a.name || a.typeName).localeCompare(b.name || b.typeName) || byCode;
           case "price-asc":
             return (a.minP ?? Infinity) - (b.minP ?? Infinity) || byCode;
           case "price-desc":
@@ -704,7 +707,7 @@ function ProductsPage() {
                           {g.vcodes.length > 2 ? ` +${g.vcodes.length - 2}` : ""}
                         </span>
                       )}
-                      <strong className="wrap-any">{g.name}</strong>
+                      {g.name && <strong className="wrap-any">{g.name}</strong>}
                       <span className="text-muted-foreground">
                         {inr(g.items[0]!.p.mrp)}
                         {g.sizes[0] ? ` · ${g.sizes[0]}` : ""} · stock {g.stock}
@@ -752,7 +755,7 @@ function ProductsPage() {
                   <tr>
                     <th className="p-2.5" />
                     <th className="p-2.5">Code</th>
-                    <th className="p-2.5">Name</th>
+                    <th className="p-2.5">{ref.data?.settings.show_names ? "Name" : "Type"}</th>
                     <th className="hidden p-2.5 sm:table-cell">Sizes</th>
                     <th className="p-2.5 text-right">Stock</th>
                     <th className="p-2.5 text-right">Price</th>
@@ -786,7 +789,8 @@ function ProductsPage() {
                           )}
                         </td>
                         <td className="p-2.5">
-                          {g.name} {g.attn.includes("name") && <Pill tone="warn">name needed</Pill>}
+                          {g.name || g.typeName}{" "}
+                          {g.attn.includes("name") && <Pill tone="warn">name needed</Pill>}
                           {g.internal && <Pill className="ml-1">internal</Pill>}
                           {g.pend.length > 0 && (
                             <Pill tone="warn" className="ml-1">
@@ -1138,7 +1142,9 @@ function ProductPanel({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Code big>{fam?.code ?? p.code}</Code>
-          <h3 className="wrap-any mt-1 text-lg font-bold">{fam?.design_name || p.friendly_name}</h3>
+          {ref_.settings.show_names && (
+            <h3 className="wrap-any mt-1 text-lg font-bold">{fam?.design_name || p.friendly_name}</h3>
+          )}
           <p className="mt-0.5 text-xs text-muted-foreground">
             This size: <span className="font-mono">{p.code}</span>
             {variantLabel(p, ref_, manyFinishes) ? ` · ${variantLabel(p, ref_, manyFinishes)}` : ""}
@@ -1418,7 +1424,7 @@ function ProductPanel({
               Details
             </h4>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Design name (whole family)" className="col-span-2">
+              <Field label="Design name (optional, whole family)" className="col-span-2">
                 <TextInput
                   disabled={ro}
                   defaultValue={fam?.design_name ?? ""}

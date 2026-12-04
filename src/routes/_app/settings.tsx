@@ -400,6 +400,23 @@ function CatalogueSettings({ ref_, ro }: { ref_: RefData; ro: boolean }) {
         />
         Show design names on the catalogue (off = product code only)
       </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-4"
+          disabled={ro}
+          checked={s.show_names}
+          onChange={(e) =>
+            save(
+              { ...s, show_names: e.target.checked },
+              e.target.checked
+                ? "Design names now show on Products"
+                : "Products now show codes only",
+            )
+          }
+        />
+        Show design names on Products in this app (off = product and vendor codes only)
+      </label>
     </Card>
   );
 }

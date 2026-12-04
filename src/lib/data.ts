@@ -441,7 +441,8 @@ export function attentionReasons(
   const t = ref.types.find((x) => x.div === p.div && x.code === p.type);
   const fam = families.find((f) => f.id === p.family_id);
   const out: string[] = [];
-  if (designNameProblem(fam?.design_name ?? "", ref, !!t?.is_service)) out.push("name");
+  if (ref.settings.show_names && designNameProblem(fam?.design_name ?? "", ref, !!t?.is_service))
+    out.push("name");
   if (p.unit_cost == null) out.push("cost");
   if (!t?.is_service) {
     if (!p.location) out.push("location");
