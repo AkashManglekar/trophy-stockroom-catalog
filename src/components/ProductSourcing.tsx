@@ -8,13 +8,14 @@ import {
   errMsg,
   repriceProducts,
   useInvalidate,
+  useProducts,
   useReviews,
   useSources,
   useVendorCodes,
   useVendors,
 } from "@/lib/data";
 import { sourcesFor, type SourceRow } from "@/lib/sourcing";
-import { Code, Field, Pill, TextInput } from "@/components/kit";
+import { Code, Field, Pill, Select, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -70,9 +71,10 @@ export function ProductSourcing({ p }: { p: Product }) {
   );
   const next = bestNext(rows, ratings);
   const codeOf = (r: SourceRow) =>
+    (vcodes.data ?? []).find(
+      (c) => c.product_id === p.id && c.vendor_id === r.vendor_id && c.vendor_item_code,
+    )?.vendor_item_code ??
     r.vendor_code ??
-    (vcodes.data ?? []).find((c) => c.product_id === p.id && c.vendor_id === r.vendor_id)
-      ?.vendor_item_code ??
     null;
 
   return (
@@ -334,5 +336,146 @@ export function ReorderLevelField({
         }}
       />
     </Field>
+  );
+}
+
+type CodeRow = { key: string; vendorId: string | null; code: string };
+
+/**
+ * Editors: change, add or remove this product's vendor codes. "No vendor yet" is the code it's
+ * known by before a vendor is set. By default the change applies to every size of the design that
+ * has the same code, since vendors use one code for all sizes.
+ */
+export function VendorCodesEditor({ p }: { p: Product }) {
+  const inv = useInvalidate();
+  const vendors = useVendors();
+  const vcodes = useVendorCodes();
+  const products = useProducts();
+  const siblings = (products.data ?? []).filter(
+    (x) => x.family_id && x.family_id === p.family_id && x.id !== p.id,
+  );
+  const rows: CodeRow[] = [
+    ...(p.alias_codes ?? []).map((c) => ({ key: `a:${c}`, vendorId: null, code: c })),
+    ...(vcodes.data ?? [])
+      .filter((c) => c.product_id === p.id && c.vendor_item_code)
+      .map((c) => ({ key: c.id, vendorId: c.vendor_id, code: c.vendor_item_code! })),
+  ];
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [allSizes, setAllSizes] = useState(true);
+  const [addVendor, setAddVendor] = useState("");
+  const [addCode, setAddCode] = useState("");
+  const [busy, setBusy] = useState("");
+  const vName = (id: string | null) =>
+    id ? (vendors.data?.find((v) => v.id === id)?.display_name ?? "Vendor") : "No vendor yet";
+
+  async function save(key: string, vendorId: string | null, old: string | null, code: string) {
+    setBusy(key);
+    const { data, error } = await supabase.rpc("set_vendor_code", {
+      p_product: p.id,
+      p_vendor: vendorId,
+      p_old: old,
+      p_code: code,
+      p_all_sizes: allSizes && siblings.length > 0,
+    });
+    setBusy("");
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
+    const n = Number(data ?? 1);
+    toast.success(
+      `${code.trim() ? (old ? "Vendor code changed" : "Vendor code added") : "Vendor code removed"}${n > 1 ? ` on ${n} sizes` : ""}`,
+    );
+    setEdits((e) => {
+      const { [key]: _, ...rest } = e;
+      return rest;
+    });
+    inv("vendor_codes", "products");
+    return true;
+  }
+
+  return (
+    <section className="grid gap-2 rounded-xl border p-3">
+      <h4 className={H}>Vendor codes</h4>
+      {rows.length === 0 && (
+        <p className="text-xs text-muted-foreground">No vendor code yet — add one below.</p>
+      )}
+      {rows.map((r) => {
+        const val = edits[r.key] ?? r.code;
+        const changed = val.trim() !== r.code;
+        return (
+          <div key={r.key} className="flex flex-wrap items-end gap-2">
+            <span className="min-w-28 pb-2.5 text-sm">{vName(r.vendorId)}</span>
+            <TextInput
+              aria-label={`Vendor code for ${vName(r.vendorId)}`}
+              className="w-40 font-mono"
+              value={val}
+              onChange={(e) => setEdits((x) => ({ ...x, [r.key]: e.target.value }))}
+            />
+            <Button
+              size="sm"
+              disabled={!changed || !val.trim() || busy === r.key}
+              onClick={() => void save(r.key, r.vendorId, r.code, val)}
+            >
+              Save
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy === r.key}
+              onClick={() => void save(r.key, r.vendorId, r.code, "")}
+            >
+              Remove
+            </Button>
+          </div>
+        );
+      })}
+      <div className="flex flex-wrap items-end gap-2 border-t pt-2">
+        <Field label="Vendor">
+          <Select value={addVendor} onChange={(e) => setAddVendor(e.target.value)}>
+            <option value="">No vendor yet</option>
+            {(vendors.data ?? [])
+              .filter((v) => v.status !== "Archived")
+              .map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.display_name}
+                </option>
+              ))}
+          </Select>
+        </Field>
+        <Field label="Vendor's code">
+          <TextInput
+            className="w-40 font-mono"
+            value={addCode}
+            onChange={(e) => setAddCode(e.target.value)}
+          />
+        </Field>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!addCode.trim() || busy === "add"}
+          onClick={async () => {
+            if (await save("add", addVendor || null, null, addCode)) setAddCode("");
+          }}
+        >
+          Add code
+        </Button>
+      </div>
+      {siblings.length > 0 && (
+        <label className="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={allSizes}
+            onChange={(e) => setAllSizes(e.target.checked)}
+          />
+          Same change on the other {siblings.length} size{siblings.length === 1 ? "" : "s"} / colour
+          {siblings.length === 1 ? "" : "s"} of this design
+        </label>
+      )}
+      <p className="text-[11px] text-muted-foreground">
+        Old bills keep the code they were billed under; new bills match the code shown here.
+      </p>
+    </section>
   );
 }

@@ -1592,6 +1592,16 @@ export type Database = {
         Returns: Json
       }
       delete_bill: { Args: { p_receipt: string }; Returns: string[] }
+      set_vendor_code: {
+        Args: {
+          p_all_sizes?: boolean
+          p_code: string
+          p_old: string | null
+          p_product: string
+          p_vendor: string | null
+        }
+        Returns: number
+      }
       delete_product: { Args: { p_product: string }; Returns: string[] }
       delete_vendor: { Args: { p_vendor: string }; Returns: string }
       edit_variant: {

@@ -58,7 +58,12 @@ import { removePhoto, setMainPhoto, withThumbs } from "@/lib/photos";
 import { Card, Code, Empty, Field, PageHead, Pill, Select, TextInput } from "@/components/kit";
 import { PhotoButtons, Thumb } from "@/components/photos";
 import { BrandMark } from "@/components/BrandMark";
-import { LinkToProduct, ProductSourcing, ReorderLevelField } from "@/components/ProductSourcing";
+import {
+  LinkToProduct,
+  ProductSourcing,
+  ReorderLevelField,
+  VendorCodesEditor,
+} from "@/components/ProductSourcing";
 import { swatchOf } from "@/lib/variants";
 import { BulkAdjust, StockAdjustForm } from "@/components/StockAdjust";
 import { AddStockForm } from "@/components/AddStock";
@@ -1811,6 +1816,7 @@ function ProductPanel({
       {tab === "sourcing" && (
         <>
           <ProductSourcing p={p} />
+          {canEdit && <VendorCodesEditor key={p.id} p={p} />}
 
           <ProductBills productId={p.id} />
         </>
