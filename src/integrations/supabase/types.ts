@@ -1592,16 +1592,6 @@ export type Database = {
         Returns: Json
       }
       delete_bill: { Args: { p_receipt: string }; Returns: string[] }
-      set_vendor_code: {
-        Args: {
-          p_all_sizes?: boolean
-          p_code: string
-          p_old: string | null
-          p_product: string
-          p_vendor: string | null
-        }
-        Returns: number
-      }
       delete_product: { Args: { p_product: string }; Returns: string[] }
       delete_vendor: { Args: { p_vendor: string }; Returns: string }
       edit_variant: {
@@ -1694,6 +1684,16 @@ export type Database = {
         Returns: undefined
       }
       set_placeholder_name: { Args: { p_family: string }; Returns: string }
+      set_vendor_code: {
+        Args: {
+          p_all_sizes?: boolean
+          p_code: string
+          p_old: string
+          p_product: string
+          p_vendor: string
+        }
+        Returns: number
+      }
       size_label: { Args: { p_size: string; p_unit: string }; Returns: string }
       size_tag: { Args: { p_size: string; p_unit: string }; Returns: string }
       submit_bill: {
