@@ -18,6 +18,8 @@ import {
   ShoppingCart,
   Shirt,
   Plus,
+  Check,
+  ListChecks,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -64,6 +66,7 @@ import {
   ReorderLevelField,
   VendorCodesEditor,
 } from "@/components/ProductSourcing";
+import { BulkActions } from "@/components/BulkActions";
 import { swatchOf } from "@/lib/variants";
 import { BulkAdjust, StockAdjustForm } from "@/components/StockAdjust";
 import { AddStockForm } from "@/components/AddStock";
@@ -141,7 +144,16 @@ function ProductsPage() {
     });
   const ref = useRefData();
   const products = useProducts();
-  const { canPublish, canContribute } = useAuth();
+  const { canPublish, canContribute, isOwner } = useAuth();
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const togglePick = (key: string) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
   const productDrafts = useProductDrafts(canContribute);
   const [bulk, setBulk] = useState(false);
   const families = useFamilies();
@@ -354,7 +366,14 @@ function ProductsPage() {
     : [];
   const [panelTab, setPanelTab] = useState<PanelTab>("details");
   const open = (g: (typeof groups)[number]) =>
-    set({ sel: g.items.find((x) => x.p.id === sel?.id)?.p.id ?? g.items[0]!.p.id });
+    picking
+      ? togglePick(g.key)
+      : set({ sel: g.items.find((x) => x.p.id === sel?.id)?.p.id ?? g.items[0]!.p.id });
+  const pickedGroups = groups.filter((g) => picked.has(g.key));
+  const endPicking = () => {
+    setPicked(new Set());
+    setPicking(false);
+  };
   const grid = search.view !== "list";
   const stockValue = rows.reduce((a, { p }) => a + (p.landed ?? 0) * p.stock, 0);
   const low = rows.filter(({ attn }) => attn.includes("low stock")).length;
@@ -635,6 +654,31 @@ function ProductsPage() {
             </button>
           ) : null}
         </div>
+        {isOwner && (
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant={picking ? "default" : "outline"}
+              aria-pressed={picking}
+              onClick={() => (picking ? endPicking() : setPicking(true))}
+            >
+              <ListChecks className="size-4" /> {picking ? "Done selecting" : "Select"}
+            </Button>
+            {picking && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  setPicked(
+                    picked.size === groups.length ? new Set() : new Set(groups.map((g) => g.key)),
+                  )
+                }
+              >
+                {picked.size === groups.length ? "Select none" : `Select all ${groups.length}`}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="inline-flex gap-1 rounded-full border bg-muted p-1">
           <button
             aria-pressed={grid}
@@ -678,16 +722,30 @@ function ProductsPage() {
               {groups.map((g) => {
                 const url = urls[g.photo];
                 const on = g.items.some((x) => x.p.id === sel?.id);
+                const isPicked = picked.has(g.key);
                 return (
                   <button
                     key={g.key}
                     onClick={() => open(g)}
+                    aria-pressed={picking ? isPicked : undefined}
+                    aria-label={picking ? `Select ${g.code}` : undefined}
                     className={cn(
-                      "card-lift grid min-w-0 overflow-hidden text-left",
+                      "card-lift relative grid min-w-0 overflow-hidden text-left",
                       g.pend.length > 0 && "outline-2 outline-dashed outline-warning",
-                      on && "ring-2 ring-accent",
+                      on && !picking && "ring-2 ring-accent",
+                      isPicked && "ring-4 ring-primary",
                     )}
                   >
+                    {picking && (
+                      <span
+                        className={cn(
+                          "absolute left-2 top-2 z-10 grid size-6 place-items-center rounded-md border-2 bg-card",
+                          isPicked && "border-primary bg-primary text-primary-foreground",
+                        )}
+                      >
+                        {isPicked && <Check className="size-4" />}
+                      </span>
+                    )}
                     {url ? (
                       <span className="relative block">
                         <img
@@ -771,6 +829,7 @@ function ProductsPage() {
                   {groups.map((g) => {
                     const on = g.items.some((x) => x.p.id === sel?.id);
                     const statuses = [...new Set(g.items.map((x) => x.p.status))];
+                    const isPicked = picked.has(g.key);
                     return (
                       <tr
                         key={g.key}
@@ -778,10 +837,21 @@ function ProductsPage() {
                         className={cn(
                           "cursor-pointer border-t hover:bg-muted/60",
                           g.pend.length > 0 && "border-l-4 border-l-warning",
-                          on && "bg-accent/10",
+                          on && !picking && "bg-accent/10",
+                          isPicked && "bg-primary/10",
                         )}
                       >
                         <td className="p-2">
+                          {picking && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${g.code}`}
+                              className="mr-2 size-4 align-middle"
+                              checked={isPicked}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={() => togglePick(g.key)}
+                            />
+                          )}
                           <Thumb url={urls[g.photo]} label={g.code} />
                         </td>
                         <td className="p-2.5">
@@ -834,8 +904,16 @@ function ProductsPage() {
               </table>
             </div>
           )}
+          {picking && picked.size > 0 && ref.data && (
+            <BulkActions
+              products={pickedGroups.flatMap((g) => g.items.map((x) => x.p))}
+              families={families.data ?? []}
+              ref_={ref.data}
+              onClear={() => setPicked(new Set())}
+            />
+          )}
         </div>
-        {sel && (
+        {sel && !picking && (
           <ProductPanel
             key={sel.id}
             p={sel}
