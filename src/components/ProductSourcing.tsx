@@ -372,8 +372,10 @@ export function VendorCodesEditor({ p }: { p: Product }) {
     setBusy(key);
     const { data, error } = await supabase.rpc("set_vendor_code", {
       p_product: p.id,
-      p_vendor: vendorId,
-      p_old: old,
+      // The function accepts NULL for both (no vendor yet / nothing to replace); the generated
+      // type just doesn't model nullable args.
+      p_vendor: vendorId as string,
+      p_old: old as string,
       p_code: code,
       p_all_sizes: allSizes && siblings.length > 0,
     });
