@@ -523,7 +523,6 @@ export type Database = {
           is_sample: boolean
           landed: number | null
           listed_only: boolean
-          sample_piece: boolean
           location: string | null
           mat: string
           mrp: number | null
@@ -534,6 +533,7 @@ export type Database = {
           price_rule: string | null
           price_value: number | null
           reorder_point: number | null
+          sample_piece: boolean
           selling: number | null
           size: string
           spec_code: string
@@ -566,7 +566,6 @@ export type Database = {
           is_sample?: boolean
           landed?: number | null
           listed_only?: boolean
-          sample_piece?: boolean
           location?: string | null
           mat: string
           mrp?: number | null
@@ -577,6 +576,7 @@ export type Database = {
           price_rule?: string | null
           price_value?: number | null
           reorder_point?: number | null
+          sample_piece?: boolean
           selling?: number | null
           size?: string
           spec_code: string
@@ -608,7 +608,6 @@ export type Database = {
           is_sample?: boolean
           landed?: number | null
           listed_only?: boolean
-          sample_piece?: boolean
           location?: string | null
           mat?: string
           mrp?: number | null
@@ -619,6 +618,7 @@ export type Database = {
           price_rule?: string | null
           price_value?: number | null
           reorder_point?: number | null
+          sample_piece?: boolean
           selling?: number | null
           size?: string
           spec_code?: string
