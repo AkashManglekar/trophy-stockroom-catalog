@@ -51,6 +51,7 @@ export function CompletePurchase({
     ),
   );
   const [busy, setBusy] = useState(false);
+  const [asSample, setAsSample] = useState(false);
   const missing = pendingDetails(p, ref_);
   if (!missing.length) return null;
   const buyMissing = missing.filter((m) => m === "vendor" || m === "cost");
@@ -133,12 +134,23 @@ export function CompletePurchase({
             <p className="text-xs text-muted-foreground">Fill in: {hints.join(" · ")}</p>
           )}
         </div>
-        {canEdit && !open && buyMissing.length > 0 && (
-          <Button size="sm" className="rounded-full" onClick={() => setOpen(true)}>
-            Add purchase details
-          </Button>
+        {canEdit && !open && !asSample && buyMissing.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" className="rounded-full" onClick={() => setOpen(true)}>
+              Add purchase details
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full"
+              onClick={() => setAsSample(true)}
+            >
+              It's a sample (not bought)
+            </Button>
+          </div>
         )}
       </div>
+      {asSample && <MarkSample products={pending} ref_={ref_} onDone={() => setAsSample(false)} />}
       {!canEdit && (
         <p className="text-xs text-muted-foreground">
           The Super Admin, an admin or an editor can fill these in.
@@ -210,6 +222,184 @@ export function CompletePurchase({
               Cancel
             </Button>
           </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Mark sizes as showroom samples: not bought from a vendor, never invoiced (Sell and Zoho skip
+ * them), cost kept for internal reference only. The catalogue still lists them, with
+ * "Contact for price" when that's ticked.
+ */
+function MarkSample({
+  products,
+  ref_,
+  onDone,
+}: {
+  products: Product[];
+  ref_: RefData;
+  onDone: () => void;
+}) {
+  const inv = useInvalidate();
+  const [cost, setCost] = useState("");
+  const [por, setPor] = useState(true);
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      const ids = products.map((x) => x.id);
+      const c = num(cost);
+      const { error } = await supabase
+        .from("products")
+        .update({
+          sample_piece: true,
+          price_on_request: por,
+          ...(c != null ? { unit_cost: c } : {}),
+          updated_at: new Date().toISOString(),
+        })
+        .in("id", ids);
+      if (error) throw new Error(error.message);
+      if (c != null) {
+        const fresh = await supabase.from("products").select("*").in("id", ids);
+        if (fresh.data) await repriceProducts(fresh.data as Product[], ref_);
+      }
+      await inv("products");
+      toast.success(
+        `${ids.length === 1 ? products[0]!.code : `${ids.length} sizes`} marked as showroom sample — not invoiced`,
+      );
+      onDone();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="grid gap-3 rounded-lg bg-card p-3">
+      <p className="text-sm">
+        Showroom sample: not bought from a vendor and never put on an invoice. It stays on the
+        catalogue.
+        {products.length > 1 ? ` Applies to ${products.length} sizes of this design.` : ""}
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Cost (internal reference, optional)">
+          <TextInput
+            inputMode="decimal"
+            className="w-36"
+            placeholder="₹"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+          />
+        </Field>
+        <label className="flex items-center gap-2 pb-2.5 text-sm">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={por}
+            onChange={(e) => setPor(e.target.checked)}
+          />
+          Show “Contact for price” on the catalogue
+        </label>
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={busy} onClick={() => void save()}>
+          {busy ? "Saving…" : "Mark as sample"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A showroom sample: edit its internal cost and catalogue price option, or turn it back. */
+export function SampleNotice({
+  p,
+  ref_,
+  canEdit,
+}: {
+  p: Product;
+  ref_: RefData;
+  canEdit: boolean;
+}) {
+  const inv = useInvalidate();
+  const [cost, setCost] = useState(p.unit_cost != null ? String(p.unit_cost) : "");
+  const [busy, setBusy] = useState(false);
+  if (!p.sample_piece) return null;
+  async function patch(v: Partial<Product>, msg: string, reprice = false) {
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from("products")
+        .update({ ...v, updated_at: new Date().toISOString() })
+        .eq("id", p.id);
+      if (error) throw new Error(error.message);
+      if (reprice) {
+        const fresh = await supabase.from("products").select("*").eq("id", p.id);
+        if (fresh.data) await repriceProducts(fresh.data as Product[], ref_);
+      }
+      await inv("products");
+      toast.success(msg);
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const c = num(cost);
+  return (
+    <section className="grid gap-2 rounded-xl border-2 border-dashed border-border bg-muted/50 p-3">
+      <h4 className="text-xs font-extrabold uppercase tracking-[0.1em]">Showroom sample</h4>
+      <p className="text-sm">
+        Not bought from a vendor and never invoiced — it can't be sold from Sales or sent to Zoho.
+        On the catalogue {p.price_on_request ? "as “Contact for price”" : `at ${inr(p.mrp)}`}.
+      </p>
+      {canEdit && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Cost (internal)">
+            <TextInput
+              inputMode="decimal"
+              className="w-32"
+              value={cost}
+              onChange={(e) => setCost(e.target.value)}
+            />
+          </Field>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || c === (p.unit_cost ?? null)}
+            onClick={() => void patch({ unit_cost: c }, "Internal cost saved", true)}
+          >
+            Save cost
+          </Button>
+          <label className="flex items-center gap-2 pb-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4"
+              disabled={busy}
+              checked={!!p.price_on_request}
+              onChange={(e) =>
+                void patch(
+                  { price_on_request: e.target.checked },
+                  e.target.checked
+                    ? "Catalogue shows “Contact for price”"
+                    : "Catalogue shows the price",
+                )
+              }
+            />
+            Contact for price on the catalogue
+          </label>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void patch({ sample_piece: false }, `${p.code} is no longer a sample`)}
+          >
+            Not a sample any more
+          </Button>
         </div>
       )}
     </section>

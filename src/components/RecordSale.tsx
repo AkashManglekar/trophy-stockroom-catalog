@@ -32,7 +32,10 @@ export function RecordSale({
 }) {
   const inv = useInvalidate();
   const sellable = useMemo(
-    () => products.filter((p) => p.status !== "Archived" && p.status !== "Discontinued"),
+    () =>
+      products.filter(
+        (p) => p.status !== "Archived" && p.status !== "Discontinued" && !p.sample_piece,
+      ),
     [products],
   );
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);

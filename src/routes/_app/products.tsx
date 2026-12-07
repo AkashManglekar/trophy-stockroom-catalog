@@ -71,7 +71,7 @@ import { swatchOf } from "@/lib/variants";
 import { BulkAdjust, StockAdjustForm } from "@/components/StockAdjust";
 import { AddStockForm } from "@/components/AddStock";
 import { EditDetails } from "@/components/EditDetails";
-import { CompletePurchase } from "@/components/CompletePurchase";
+import { CompletePurchase, SampleNotice } from "@/components/CompletePurchase";
 import { vendorCodeClashes, type VendorCodeClash } from "@/lib/duplicates";
 import { SizesManager, deleteProduct } from "@/components/SizesManager";
 import { DuplicateNotice, ListedNotice } from "@/components/ProductNotices";
@@ -301,7 +301,7 @@ function ProductsPage() {
           sizes: items
             .map((x) => variantLabel(x.p, ref.data, hasManyFinishes(items)))
             .filter(Boolean),
-          sample: items.some((x) => x.p.is_sample),
+          sample: items.some((x) => x.p.is_sample || x.p.sample_piece),
           internal: !!fam?.internal,
           byColour: hasManyFinishes(items),
           created: items.reduce((m, x) => {
@@ -1321,7 +1321,9 @@ function ProductPanel({
       <div className="flex flex-wrap gap-1.5">
         <Pill tone="ok">Price {inr(p.mrp)}</Pill>
         <StatusPill s={p.status} />
-        {p.is_sample && <Pill>sample</Pill>}
+        {(p.is_sample || p.sample_piece) && (
+          <Pill>{p.sample_piece ? "showroom sample" : "sample"}</Pill>
+        )}
       </div>
 
       {main && urls[main.path ?? ""] ? (
@@ -1408,6 +1410,7 @@ function ProductPanel({
       )}
 
       <CompletePurchase key={p.id} p={p} siblings={siblings} ref_={ref_} canEdit={canEdit} />
+      <SampleNotice key={`s${p.id}`} p={p} ref_={ref_} canEdit={canEdit} />
       <ListedNotice p={p} vendors={vendors.data ?? []} />
       <DuplicateNotice
         clashes={clashes}

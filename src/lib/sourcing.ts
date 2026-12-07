@@ -124,6 +124,7 @@ export function isLow(
   settings: Pick<AppSettings, "reorder">,
   type: Pick<ProductType, "is_service"> | undefined,
 ): boolean {
+  if (p.sample_piece) return false;
   if (p.status === "Archived" || p.status === "Discontinued" || p.status === "Draft") return false;
   if (type?.is_service) return false;
   const lv = reorderLevel(p, settings);

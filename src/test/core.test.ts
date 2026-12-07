@@ -432,6 +432,8 @@ describe("quick add — live now, vendor and cost later", () => {
     expect(pendingDetails(p, ref)).toEqual(["size", "price", "vendor", "cost"]);
     expect(pendingDetails({ ...p, price_on_request: true }, ref)).not.toContain("price");
     expect(pendingDetails({ ...p, size: "012", mrp: 999 }, ref)).toEqual(["vendor", "cost"]);
+    // A showroom sample wasn't bought: no vendor or cost needed.
+    expect(pendingDetails({ ...p, size: "012", mrp: 999, sample_piece: true }, ref)).toEqual([]);
   });
 
   it("keeps a fixed selling price when there is no cost", () => {

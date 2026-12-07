@@ -65,7 +65,7 @@ function ExportSection({ kind, ref_ }: { kind: Kind; ref_: RefData }) {
   const rows: (string | number)[][] =
     kind === "items"
       ? (products.data ?? [])
-          .filter((p) => !p.is_sample && (drafts || p.status !== "Draft"))
+          .filter((p) => !p.is_sample && !p.sample_piece && (drafts || p.status !== "Draft"))
           .map((p: Product) =>
             keys.map((k) => {
               const f = K.fields.find((x) => x.key === k) as

@@ -20,6 +20,7 @@ export const BULK_ACTIONS = [
   { k: "price", label: "Change price rule" },
   { k: "por", label: "Contact for price on / off" },
   { k: "custom", label: "Customisable yes / no" },
+  { k: "sample", label: "Showroom sample (not bought, not invoiced) yes / no" },
   { k: "catalogue", label: "Show on catalogue / internal only" },
   { k: "type", label: "Change division + type (whole design)" },
   { k: "mat", label: "Change material (whole design)" },
@@ -147,6 +148,13 @@ export function BulkActions({
         case "custom":
           await update({ customisable: v === "yes" });
           msg = `Customisable ${v === "yes" ? "on" : "off"} for ${ids.length} products`;
+          break;
+        case "sample":
+          await update({ sample_piece: v === "yes" });
+          msg =
+            v === "yes"
+              ? `${ids.length} products marked as showroom samples — not invoiced`
+              : `${ids.length} products are no longer samples`;
           break;
         case "location":
           await update({ location: v.trim() || null });
@@ -409,6 +417,15 @@ export function BulkActions({
               <option value="">Choose…</option>
               <option value="yes">Yes</option>
               <option value="no">No</option>
+            </Select>
+          </Field>
+        )}
+        {k === "sample" && (
+          <Field label="Showroom sample">
+            <Select value={v} onChange={(e) => setV(e.target.value)}>
+              <option value="">Choose…</option>
+              <option value="yes">Yes — not bought, never invoiced</option>
+              <option value="no">No — normal stock</option>
             </Select>
           </Field>
         )}

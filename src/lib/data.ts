@@ -469,7 +469,7 @@ export function pendingDetails(
     | "mrp"
     | "price_on_request"
     | "size"
-  >,
+  > & { sample_piece?: boolean | undefined },
   ref: RefData,
 ): string[] {
   if (p.status === "Discontinued" || p.status === "Archived") return [];
@@ -478,8 +478,9 @@ export function pendingDetails(
   const out: string[] = [];
   if (t && t.size_unit !== "none" && (!p.size || /^0+$/.test(p.size))) out.push("size");
   if (!p.price_on_request && !(Number(p.mrp) > 0)) out.push("price");
-  if (!p.preferred_vendor_id) out.push("vendor");
-  if (p.unit_cost == null) out.push("cost");
+  // A showroom sample wasn't bought from anyone: no vendor, and its cost is optional.
+  if (!p.sample_piece && !p.preferred_vendor_id) out.push("vendor");
+  if (!p.sample_piece && p.unit_cost == null) out.push("cost");
   return out;
 }
 

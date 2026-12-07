@@ -768,9 +768,11 @@ async function sellLines(db: Db, rows: { productId: string; qty: number; rate: n
   const ids = [...new Set(rows.map((r) => r.productId))];
   const { data: prods, error } = await db
     .from("products")
-    .select("id,code,friendly_name,gst,div,type,unit_cost,stock,landed")
+    .select("id,code,friendly_name,gst,div,type,unit_cost,stock,landed,sample_piece")
     .in("id", ids);
   if (error) throw new Error(error.message);
+  const sample = prods?.find((x) => x.sample_piece);
+  if (sample) throw new Error(`${sample.code} is a showroom sample — it can't go on an invoice`);
   const { data: types } = await db.from("types").select("div,code,gst,hsn");
   return rows.map((r) => {
     const p = prods?.find((x) => x.id === r.productId);
@@ -976,7 +978,11 @@ export const createZohoItems = createServerFn({ method: "POST" })
     const c = await cfg();
     if (!c.ok) throw new Error("Zoho Books isn't connected — connect it on the Sales page");
     const ids = [...new Set(data.productIds ?? [])].slice(0, 100);
-    const { data: prods } = await db.from("products").select("id,selling").in("id", ids);
+    const { data: prods } = await db
+      .from("products")
+      .select("id,selling")
+      .in("id", ids)
+      .eq("sample_piece", false);
     const lines = await sellLines(
       db,
       (prods ?? []).map((p) => ({ productId: p.id, qty: 1, rate: Number(p.selling ?? 0) })),

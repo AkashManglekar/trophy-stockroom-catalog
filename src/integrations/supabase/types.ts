@@ -523,6 +523,7 @@ export type Database = {
           is_sample: boolean
           landed: number | null
           listed_only: boolean
+          sample_piece: boolean
           location: string | null
           mat: string
           mrp: number | null
@@ -565,6 +566,7 @@ export type Database = {
           is_sample?: boolean
           landed?: number | null
           listed_only?: boolean
+          sample_piece?: boolean
           location?: string | null
           mat: string
           mrp?: number | null
@@ -606,6 +608,7 @@ export type Database = {
           is_sample?: boolean
           landed?: number | null
           listed_only?: boolean
+          sample_piece?: boolean
           location?: string | null
           mat?: string
           mrp?: number | null
