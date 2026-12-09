@@ -1687,6 +1687,16 @@ export type Database = {
         Returns: undefined
       }
       set_placeholder_name: { Args: { p_family: string }; Returns: string }
+      stock_movements_by_month: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          adjusted: number
+          month: string
+          product_id: string
+          received: number
+          sold: number
+        }[]
+      }
       set_vendor_code: {
         Args: {
           p_all_sizes?: boolean

@@ -17,6 +17,7 @@ import {
 import { billMoney, vendorBusiness } from "@/lib/finance";
 import { Card, CardTitle, Code, Empty, PageHead } from "@/components/kit";
 import { OrderNext, useOrderNextCount } from "@/components/OrderNext";
+import { StockMonths } from "@/components/StockMonths";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/dashboard")({
@@ -309,6 +310,12 @@ function Dashboard() {
         <CardTitle>Sales vs purchases · last 6 months</CardTitle>
         <MonthBars data={d.months} />
       </Card>
+
+      <StockMonths
+        products={(products.data ?? []).filter((p) => !p.is_sample)}
+        families={families.data ?? []}
+        ref_={ref.data}
+      />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <ListCard title="Best sellers · 30 days" empty="No sales in the last 30 days.">
