@@ -349,36 +349,53 @@ export function SampleNotice({
       setBusy(false);
     }
   }
-  const c = num(cost);
   return (
-    <section className="grid gap-2 rounded-xl border-2 border-dashed border-border bg-muted/50 p-3">
-      <h4 className="text-xs font-extrabold uppercase tracking-[0.1em]">Showroom sample</h4>
-      <p className="text-sm">
-        Not bought from a vendor and never invoiced — it can't be sold from Sales or sent to Zoho.
-        On the catalogue {p.price_on_request ? "as “Contact for price”" : `at ${inr(p.mrp)}`}.
-      </p>
-      {canEdit && (
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label="Cost (internal)">
-            <TextInput
-              inputMode="decimal"
-              className="w-32"
-              value={cost}
-              onChange={(e) => setCost(e.target.value)}
-            />
-          </Field>
+    <section className="grid gap-2.5 rounded-xl border-2 border-dashed border-border bg-muted/50 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="grid gap-0.5">
+          <h4 className="text-xs font-extrabold uppercase tracking-[0.1em]">Showroom sample</h4>
+          <p className="text-sm text-muted-foreground">
+            Not bought, never invoiced · cost{" "}
+            <b className="text-foreground">{p.unit_cost != null ? inr(p.unit_cost) : "not set"}</b>{" "}
+            (internal)
+          </p>
+        </div>
+        {canEdit && (
           <Button
             size="sm"
             variant="outline"
-            disabled={busy || c === (p.unit_cost ?? null)}
-            onClick={() => void patch({ unit_cost: c }, "Internal cost saved", true)}
+            className="shrink-0 rounded-full"
+            disabled={busy}
+            onClick={() => void patch({ sample_piece: false }, `${p.code} is no longer a sample`)}
           >
-            Save cost
+            Undo
           </Button>
-          <label className="flex items-center gap-2 pb-2 text-sm">
+        )}
+      </div>
+      {canEdit ? (
+        <>
+          <div className="flex items-stretch gap-2">
+            <TextInput
+              aria-label="Internal cost ₹"
+              inputMode="decimal"
+              placeholder="Cost ₹"
+              className="min-w-0 flex-1"
+              value={cost}
+              onChange={(e) => setCost(e.target.value)}
+            />
+            <Button
+              variant="outline"
+              className="h-auto shrink-0"
+              disabled={busy || num(cost) === (p.unit_cost ?? null)}
+              onClick={() => void patch({ unit_cost: num(cost) }, "Internal cost saved", true)}
+            >
+              Save cost
+            </Button>
+          </div>
+          <label className="flex items-center gap-2.5 rounded-lg bg-card px-3 py-2.5 text-sm">
             <input
               type="checkbox"
-              className="size-4"
+              className="size-4 shrink-0"
               disabled={busy}
               checked={!!p.price_on_request}
               onChange={(e) =>
@@ -390,17 +407,18 @@ export function SampleNotice({
                 )
               }
             />
-            Contact for price on the catalogue
+            <span>
+              Catalogue shows <b>{p.price_on_request ? "“Contact for price”" : inr(p.mrp)}</b>
+              <span className="block text-xs text-muted-foreground">
+                Tick for “Contact for price”
+              </span>
+            </span>
           </label>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => void patch({ sample_piece: false }, `${p.code} is no longer a sample`)}
-          >
-            Not a sample any more
-          </Button>
-        </div>
+        </>
+      ) : (
+        <p className="text-sm">
+          Catalogue: {p.price_on_request ? "“Contact for price”" : inr(p.mrp)}
+        </p>
       )}
     </section>
   );

@@ -1428,7 +1428,7 @@ function ProductPanel({
       />
 
       <div
-        className="-mx-1 flex gap-1 overflow-x-auto rounded-full border bg-muted p-1 [scrollbar-width:none]"
+        className="-mx-1 flex min-h-10 shrink-0 gap-1 overflow-x-auto overflow-y-hidden rounded-full border bg-muted p-1 [scrollbar-width:none]"
         role="tablist"
         aria-label="Product sections"
       >
@@ -1439,7 +1439,7 @@ function ProductPanel({
             aria-selected={tab === k}
             onClick={() => setTab(k)}
             className={cn(
-              "shrink-0 flex-1 rounded-full px-3 py-1.5 text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground",
+              "shrink-0 flex-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground sm:px-3",
               tab === k && "bg-card text-primary shadow-sm",
             )}
           >
@@ -1725,7 +1725,11 @@ function ProductPanel({
               <Field
                 className="col-span-2"
                 label="Unit cost ₹"
-                hint="Follows the lowest vendor price on bills"
+                hint={
+                  p.sample_piece
+                    ? "Showroom sample — internal reference only"
+                    : "Follows the lowest vendor price on bills"
+                }
               >
                 <TextInput
                   disabled={ro}
