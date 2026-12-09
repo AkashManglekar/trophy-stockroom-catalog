@@ -1687,16 +1687,6 @@ export type Database = {
         Returns: undefined
       }
       set_placeholder_name: { Args: { p_family: string }; Returns: string }
-      stock_movements_by_month: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          adjusted: number
-          month: string
-          product_id: string
-          received: number
-          sold: number
-        }[]
-      }
       set_vendor_code: {
         Args: {
           p_all_sizes?: boolean
@@ -1709,6 +1699,16 @@ export type Database = {
       }
       size_label: { Args: { p_size: string; p_unit: string }; Returns: string }
       size_tag: { Args: { p_size: string; p_unit: string }; Returns: string }
+      stock_movements_by_month: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          adjusted: number
+          month: string
+          product_id: string
+          received: number
+          sold: number
+        }[]
+      }
       submit_bill: {
         Args: {
           p_draft: Json
