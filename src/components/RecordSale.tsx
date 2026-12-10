@@ -3,12 +3,21 @@ import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { inr, num, today, type Product } from "@/lib/domain";
 import { errMsg, useInvalidate } from "@/lib/data";
-import { recordSale } from "@/lib/zoho-sync.functions";
+import { recordSale, updateSale } from "@/lib/zoho-sync.functions";
 import { Card, CardTitle, Code, Field, Notice, Pill, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type Line = { id: string; q: string; productId: string; qty: string; price: string };
+/** A sale kept here, opened for correction. Prices include GST. */
+export type SaleEdit = {
+  docId: string;
+  date: string;
+  customer: string;
+  phone: string;
+  note: string;
+  lines: { productId: string; qty: number; price: number }[];
+};
 const uid = () => Math.random().toString(36).slice(2, 9);
 const blank = (): Line => ({ id: uid(), q: "", productId: "", qty: "1", price: "" });
 
@@ -22,12 +31,14 @@ export function RecordSale({
   customers,
   zohoOn,
   preset,
+  edit,
   onClose,
 }: {
   products: Product[];
   customers: string[];
   zohoOn: boolean;
   preset?: string | undefined;
+  edit?: SaleEdit | undefined;
   onClose: () => void;
 }) {
   const inv = useInvalidate();
@@ -40,22 +51,41 @@ export function RecordSale({
   );
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const first = preset ? byId.get(preset) : undefined;
-  const [lines, setLines] = useState<Line[]>(() => [
-    first
-      ? {
-          ...blank(),
-          q: `${first.code} · ${first.friendly_name}`,
-          productId: first.id,
-          price: first.mrp != null ? String(first.mrp) : "",
-        }
-      : blank(),
-  ]);
-  const [customer, setCustomer] = useState("");
-  const [phone, setPhone] = useState("");
+  const [lines, setLines] = useState<Line[]>(() =>
+    edit
+      ? edit.lines.map((l) => {
+          const p = byId.get(l.productId);
+          return {
+            id: uid(),
+            q: p ? `${p.code} · ${p.friendly_name}` : "",
+            productId: l.productId,
+            qty: String(l.qty),
+            price: String(Math.round(l.price * 100) / 100),
+          };
+        })
+      : [
+          first
+            ? {
+                ...blank(),
+                q: `${first.code} · ${first.friendly_name}`,
+                productId: first.id,
+                price: first.mrp != null ? String(first.mrp) : "",
+              }
+            : blank(),
+        ],
+  );
+  const [customer, setCustomer] = useState(edit?.customer ?? "");
+  const [phone, setPhone] = useState(edit?.phone ?? "");
   const [gstin, setGstin] = useState("");
   const [business, setBusiness] = useState(false);
-  const [date, setDate] = useState(today());
-  const [note, setNote] = useState("");
+  const [date, setDate] = useState(edit?.date ?? today());
+  const [note, setNote] = useState(edit?.note ?? "");
+  // Units this sale already took out: available again while correcting it.
+  const already = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of edit?.lines ?? []) m.set(l.productId, (m.get(l.productId) ?? 0) + l.qty);
+    return m;
+  }, [edit]);
   const [toZoho, setToZoho] = useState(zohoOn);
   const [busy, setBusy] = useState(false);
 
@@ -86,7 +116,7 @@ export function RecordSale({
         : price == null || price < 0
           ? "price"
           : "";
-    const short = p && qty != null && qty > p.stock;
+    const short = p && qty != null && qty > p.stock + (already.get(p.id) ?? 0);
     const belowFloor =
       p &&
       price != null &&
@@ -103,6 +133,32 @@ export function RecordSale({
 
   async function submit() {
     setBusy(true);
+    if (edit) {
+      try {
+        await updateSale({
+          data: {
+            docId: edit.docId,
+            date,
+            customer: customer.trim() || "Walk-in customer",
+            phone: phone.trim() || undefined,
+            note: note.trim() || undefined,
+            lines: filled.map((x) => ({
+              productId: x.l.productId,
+              qty: x.qty ?? 0,
+              price: x.price ?? 0,
+            })),
+          },
+        });
+        toast.success(`${edit.docId} updated — stock adjusted for the changes`);
+        await inv("sales", "products", "adjustments", "reorder_flags");
+        onClose();
+      } catch (e) {
+        toast.error(errMsg(e));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const r = await recordSale({
         data: {
@@ -144,7 +200,7 @@ export function RecordSale({
           </Button>
         }
       >
-        Record a sale
+        {edit ? `Edit sale ${edit.docId}` : "Record a sale"}
       </CardTitle>
 
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -168,10 +224,16 @@ export function RecordSale({
           <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
       </div>
-      <label className="flex w-fit items-center gap-2 text-sm">
-        <input type="checkbox" checked={business} onChange={(e) => setBusiness(e.target.checked)} />
-        Business customer — GST invoice with their GSTIN
-      </label>
+      {!edit && (
+        <label className="flex w-fit items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={business}
+            onChange={(e) => setBusiness(e.target.checked)}
+          />
+          Business customer — GST invoice with their GSTIN
+        </label>
+      )}
       {business && (
         <Field
           label="Customer GSTIN"
@@ -290,28 +352,30 @@ export function RecordSale({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label
-            className={cn("flex items-center gap-2 text-sm", !zohoOn && "opacity-60")}
-            title={zohoOn ? "" : "Connect Zoho Books on this page first"}
-          >
-            <input
-              type="checkbox"
-              checked={toZoho && zohoOn}
-              disabled={!zohoOn}
-              onChange={(e) => setToZoho(e.target.checked)}
-            />
-            Create the invoice in Zoho
-          </label>
+          {!edit && (
+            <label
+              className={cn("flex items-center gap-2 text-sm", !zohoOn && "opacity-60")}
+              title={zohoOn ? "" : "Connect Zoho Books on this page first"}
+            >
+              <input
+                type="checkbox"
+                checked={toZoho && zohoOn}
+                disabled={!zohoOn}
+                onChange={(e) => setToZoho(e.target.checked)}
+              />
+              Create the invoice in Zoho
+            </label>
+          )}
           <Button
             className="rounded-full font-bold uppercase"
             disabled={busy || bad || gstinBad}
             onClick={submit}
           >
-            {busy ? "Saving…" : "Record sale"}
+            {busy ? "Saving…" : edit ? "Save changes" : "Record sale"}
           </Button>
         </div>
       </div>
-      {!zohoOn && (
+      {!zohoOn && !edit && (
         <Notice>
           Zoho Books isn't connected, so this sale is kept here and stock updates now. Once Zoho is
           connected, use <b>Send to Zoho</b> on the sale to create its invoice.

@@ -913,6 +913,45 @@ export const pushSaleToZoho = createServerFn({ method: "POST" })
     return { docNo: doc.doc_no, inZoho: true, units };
   });
 
+/** Correct a sale kept here (not in Zoho): customer, date, note, lines, quantities and prices.
+ *  The sale keeps its number; stock moves only by the difference. */
+export const updateSale = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: SaleInput & { docId: string }) => d)
+  .handler(async ({ data, context }): Promise<SaleResult> => {
+    const { db, email } = await requirePublisher(context.userId);
+    const old = await appSale(db, data.docId);
+    if (old.some((r) => ["void", "draft"].includes(r.doc_status ?? "")))
+      throw new Error("This sale was cancelled");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date))) throw new Error("Pick the sale date");
+    const rows = (data.lines ?? []).filter((l) => l.productId);
+    if (!rows.length) throw new Error("A sale needs at least one product — cancel it instead");
+    for (const l of rows)
+      if (!Number.isInteger(l.qty) || l.qty <= 0 || !(l.price >= 0))
+        throw new Error("Each line needs a whole quantity and a price");
+    const customer = String(data.customer ?? "").trim() || "Walk-in customer";
+    const inp: SaleInput = { ...data, customer };
+    const base = await sellLines(
+      db,
+      rows.map((l) => ({ productId: l.productId, qty: l.qty, rate: 0 })),
+    );
+    const lines = base.map((b, i) => ({ ...b, rate: r2(rows[i]!.price / (1 + b.gst / 100)) }));
+    const first = old[0]!;
+    const units = await applyDocs(
+      db,
+      [
+        {
+          ...localDoc(data.docId, inp, lines, first.doc_status ?? "sent"),
+          recorded_by: first.recorded_by ?? email,
+          phone: inp.phone?.trim() || null,
+          note: inp.note?.trim() || null,
+        },
+      ],
+      "app",
+    );
+    return { docNo: data.docId, inZoho: false, units };
+  });
+
 /** Cancel a sale made by mistake: a local one is voided here; a Zoho invoice made from the app is
  *  voided in Zoho too. Either way its stock goes back. */
 export const cancelSale = createServerFn({ method: "POST" })

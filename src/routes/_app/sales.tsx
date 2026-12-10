@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Ban, FileUp, RefreshCw, Send, ShoppingCart } from "lucide-react";
+import { Ban, FileUp, Pencil, RefreshCw, Send, ShoppingCart } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { inr, type SaleLine } from "@/lib/domain";
@@ -30,7 +30,7 @@ import {
   TextInput,
 } from "@/components/kit";
 import { Button } from "@/components/ui/button";
-import { RecordSale } from "@/components/RecordSale";
+import { RecordSale, type SaleEdit } from "@/components/RecordSale";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/sales")({
@@ -50,6 +50,7 @@ function SalesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [selling, setSelling] = useState(!!search.sell);
+  const [editing, setEditing] = useState<SaleEdit | null>(null);
   const sales = useSales(400);
   const products = useProducts();
   const inv = useInvalidate();
@@ -238,7 +239,17 @@ function SalesPage() {
         }
       />
 
-      {selling && canPublish && products.data && (
+      {editing && canPublish && products.data && (
+        <RecordSale
+          key={editing.docId}
+          products={products.data}
+          customers={customers}
+          zohoOn={!!st?.configured}
+          edit={editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {selling && !editing && canPublish && products.data && (
         <RecordSale
           products={products.data}
           customers={customers}
@@ -436,6 +447,35 @@ function SalesPage() {
                           }
                         >
                           <Send className="size-4" /> Send to Zoho
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-full"
+                          disabled={!!busy}
+                          onClick={() => {
+                            const byId = new Map((products.data ?? []).map((p) => [p.id, p]));
+                            setSelling(false);
+                            setEditing({
+                              docId: d.doc_id,
+                              date: String(d.doc_date ?? ""),
+                              customer: d.customer ?? "",
+                              phone: d.customer_phone ?? "",
+                              note: d.note ?? "",
+                              lines: ls
+                                .filter((r) => r.product_id && Number(r.qty) > 0)
+                                .map((r) => ({
+                                  productId: r.product_id!,
+                                  qty: Number(r.qty),
+                                  price:
+                                    Number(r.rate ?? 0) *
+                                    (1 + Number(byId.get(r.product_id!)?.gst ?? 18) / 100),
+                                })),
+                            });
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                        >
+                          <Pencil className="size-4" /> Edit
                         </Button>
                         <CancelButton
                           busy={!!busy}
