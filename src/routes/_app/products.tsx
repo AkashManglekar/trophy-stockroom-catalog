@@ -67,6 +67,7 @@ import {
   VendorCodesEditor,
 } from "@/components/ProductSourcing";
 import { BulkActions } from "@/components/BulkActions";
+import { Dimensions, dimLabel } from "@/components/Dimensions";
 import { swatchOf } from "@/lib/variants";
 import { BulkAdjust, StockAdjustForm } from "@/components/StockAdjust";
 import { AddStockForm } from "@/components/AddStock";
@@ -1233,6 +1234,7 @@ function ProductPanel({
           <p className="mt-0.5 text-xs text-muted-foreground">
             This size: <span className="font-mono">{p.code}</span>
             {variantLabel(p, ref_, manyFinishes) ? ` · ${variantLabel(p, ref_, manyFinishes)}` : ""}
+            {dimLabel(p) ? ` · ${dimLabel(p)}` : ""}
           </p>
           {(p.alias_codes ?? []).length > 0 && (
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -1587,6 +1589,7 @@ function ProductPanel({
                   }}
                 />
               </Field>
+              <Dimensions key={`dim-${p.id}`} p={p} siblings={allSizes} ro={ro} save={save} />
             </div>
             <p className="text-xs text-muted-foreground">
               Changes save when you leave a field. The code never changes and is never reused.

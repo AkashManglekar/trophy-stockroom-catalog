@@ -580,6 +580,11 @@ export type Database = {
           price_value: number | null
           reorder_point: number | null
           sample_piece: boolean
+          dim_width: number | null
+          dim_height: number | null
+          dim_unit: string
+          shape: string | null
+          dim_note: string | null
           selling: number | null
           size: string
           spec_code: string
@@ -623,6 +628,11 @@ export type Database = {
           price_value?: number | null
           reorder_point?: number | null
           sample_piece?: boolean
+          dim_width?: number | null
+          dim_height?: number | null
+          dim_unit?: string
+          shape?: string | null
+          dim_note?: string | null
           selling?: number | null
           size?: string
           spec_code: string
@@ -665,6 +675,11 @@ export type Database = {
           price_value?: number | null
           reorder_point?: number | null
           sample_piece?: boolean
+          dim_width?: number | null
+          dim_height?: number | null
+          dim_unit?: string
+          shape?: string | null
+          dim_note?: string | null
           selling?: number | null
           size?: string
           spec_code?: string
