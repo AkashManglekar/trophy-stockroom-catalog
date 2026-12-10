@@ -145,8 +145,8 @@ export function vendorIssues(v: VendorDraft): string[] {
     "business_registered_composition",
     "business_sez",
   ].includes(s("gst_treatment"));
-  if (reg && !GSTIN_RE.test(s("gstin").toUpperCase()))
-    out.push(s("gstin") ? "valid GSTIN" : "GSTIN");
+  // GSTIN is optional (small / unregistered suppliers); a GSTIN that's entered must be valid.
+  if (reg && s("gstin") && !GSTIN_RE.test(s("gstin").toUpperCase())) out.push("valid GSTIN");
   if (s("gst_treatment") !== "overseas" && !s("source_of_supply")) out.push("source of supply");
   if (s("pan") && !PAN_RE.test(s("pan").toUpperCase())) out.push("valid PAN");
   if (s("email") && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s("email"))) out.push("valid email");

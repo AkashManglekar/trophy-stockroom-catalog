@@ -18,6 +18,7 @@ import { billMoney, vendorBusiness } from "@/lib/finance";
 import { Card, CardTitle, Code, Empty, PageHead } from "@/components/kit";
 import { OrderNext, useOrderNextCount } from "@/components/OrderNext";
 import { StockMonths } from "@/components/StockMonths";
+import { SalesThisMonth } from "@/components/SalesThisMonth";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/dashboard")({
@@ -305,6 +306,8 @@ function Dashboard() {
       </div>
 
       <OrderNext products={activeProducts} families={fam} ref_={ref.data} sold30={d.soldQty} />
+
+      <SalesThisMonth sales={(sales.data ?? []) as never} products={activeProducts} showMargin />
 
       <Card>
         <CardTitle>Sales vs purchases · last 6 months</CardTitle>

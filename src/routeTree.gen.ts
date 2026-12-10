@@ -16,7 +16,9 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppBillsRouteImport } from './routes/_app/bills'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppEnquiriesRouteImport } from './routes/_app/enquiries'
+import { Route as AppExpensesRouteImport } from './routes/_app/expenses'
 import { Route as AppExportRouteImport } from './routes/_app/export'
+import { Route as AppFounderRouteImport } from './routes/_app/founder'
 import { Route as AppGuideRouteImport } from './routes/_app/guide'
 import { Route as AppIssuedRouteImport } from './routes/_app/issued'
 import { Route as AppProductsRouteImport } from './routes/_app/products'
@@ -61,9 +63,19 @@ const AppEnquiriesRoute = AppEnquiriesRouteImport.update({
   path: '/enquiries',
   getParentRoute: () => AppRoute,
 } as any)
+const AppExpensesRoute = AppExpensesRouteImport.update({
+  id: '/expenses',
+  path: '/expenses',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppExportRoute = AppExportRouteImport.update({
   id: '/export',
   path: '/export',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFounderRoute = AppFounderRouteImport.update({
+  id: '/founder',
+  path: '/founder',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGuideRoute = AppGuideRouteImport.update({
@@ -119,7 +131,9 @@ export interface FileRoutesByFullPath {
   '/bills': typeof AppBillsRoute
   '/dashboard': typeof AppDashboardRoute
   '/enquiries': typeof AppEnquiriesRoute
+  '/expenses': typeof AppExpensesRoute
   '/export': typeof AppExportRoute
+  '/founder': typeof AppFounderRoute
   '/guide': typeof AppGuideRoute
   '/issued': typeof AppIssuedRoute
   '/products': typeof AppProductsRoute
@@ -137,7 +151,9 @@ export interface FileRoutesByTo {
   '/bills': typeof AppBillsRoute
   '/dashboard': typeof AppDashboardRoute
   '/enquiries': typeof AppEnquiriesRoute
+  '/expenses': typeof AppExpensesRoute
   '/export': typeof AppExportRoute
+  '/founder': typeof AppFounderRoute
   '/guide': typeof AppGuideRoute
   '/issued': typeof AppIssuedRoute
   '/products': typeof AppProductsRoute
@@ -157,7 +173,9 @@ export interface FileRoutesById {
   '/_app/bills': typeof AppBillsRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/enquiries': typeof AppEnquiriesRoute
+  '/_app/expenses': typeof AppExpensesRoute
   '/_app/export': typeof AppExportRoute
+  '/_app/founder': typeof AppFounderRoute
   '/_app/guide': typeof AppGuideRoute
   '/_app/issued': typeof AppIssuedRoute
   '/_app/products': typeof AppProductsRoute
@@ -177,7 +195,9 @@ export interface FileRouteTypes {
     | '/bills'
     | '/dashboard'
     | '/enquiries'
+    | '/expenses'
     | '/export'
+    | '/founder'
     | '/guide'
     | '/issued'
     | '/products'
@@ -195,7 +215,9 @@ export interface FileRouteTypes {
     | '/bills'
     | '/dashboard'
     | '/enquiries'
+    | '/expenses'
     | '/export'
+    | '/founder'
     | '/guide'
     | '/issued'
     | '/products'
@@ -214,7 +236,9 @@ export interface FileRouteTypes {
     | '/_app/bills'
     | '/_app/dashboard'
     | '/_app/enquiries'
+    | '/_app/expenses'
     | '/_app/export'
+    | '/_app/founder'
     | '/_app/guide'
     | '/_app/issued'
     | '/_app/products'
@@ -285,11 +309,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEnquiriesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/expenses': {
+      id: '/_app/expenses'
+      path: '/expenses'
+      fullPath: '/expenses'
+      preLoaderRoute: typeof AppExpensesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/export': {
       id: '/_app/export'
       path: '/export'
       fullPath: '/export'
       preLoaderRoute: typeof AppExportRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/founder': {
+      id: '/_app/founder'
+      path: '/founder'
+      fullPath: '/founder'
+      preLoaderRoute: typeof AppFounderRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/guide': {
@@ -362,7 +400,9 @@ interface AppRouteChildren {
   AppBillsRoute: typeof AppBillsRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppEnquiriesRoute: typeof AppEnquiriesRoute
+  AppExpensesRoute: typeof AppExpensesRoute
   AppExportRoute: typeof AppExportRoute
+  AppFounderRoute: typeof AppFounderRoute
   AppGuideRoute: typeof AppGuideRoute
   AppIssuedRoute: typeof AppIssuedRoute
   AppProductsRoute: typeof AppProductsRoute
@@ -377,7 +417,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppBillsRoute: AppBillsRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppEnquiriesRoute: AppEnquiriesRoute,
+  AppExpensesRoute: AppExpensesRoute,
   AppExportRoute: AppExportRoute,
+  AppFounderRoute: AppFounderRoute,
   AppGuideRoute: AppGuideRoute,
   AppIssuedRoute: AppIssuedRoute,
   AppProductsRoute: AppProductsRoute,

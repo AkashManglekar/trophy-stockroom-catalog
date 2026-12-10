@@ -41,7 +41,7 @@ const LEVEL_NAME: Record<Level, string> = {
 };
 type Crumb = { level: Level; key: string; label: string };
 
-const useMoves = () =>
+export const useMoves = () =>
   useQuery({
     queryKey: ["stock_months"],
     queryFn: async () => {

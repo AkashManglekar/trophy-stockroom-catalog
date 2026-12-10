@@ -14,6 +14,8 @@ import {
   Shirt,
   Store,
   UploadCloud,
+  LineChart,
+  Wallet,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -30,6 +32,8 @@ export type NavKey =
   | "/enquiries"
   | "/vendors"
   | "/export"
+  | "/founder"
+  | "/expenses"
   | "/settings"
   | "/guide";
 const NAV: { to: NavKey; label: string; short: string; icon: typeof Store; main?: boolean }[] = [
@@ -41,6 +45,8 @@ const NAV: { to: NavKey; label: string; short: string; icon: typeof Store; main?
   { to: "/issued", label: "Issued", short: "Issued", icon: Shirt },
   { to: "/enquiries", label: "Enquiries", short: "Enquiries", icon: Inbox, main: true },
   { to: "/vendors", label: "Vendors", short: "Vendors", icon: Store },
+  { to: "/founder", label: "Founder", short: "Founder", icon: LineChart },
+  { to: "/expenses", label: "Expenses", short: "Expenses", icon: Wallet },
   { to: "/export", label: "Zoho", short: "Zoho", icon: UploadCloud },
   { to: "/settings", label: "Settings", short: "Settings", icon: Settings },
   { to: "/guide", label: "Guide", short: "Guide", icon: BookOpen },
@@ -67,7 +73,8 @@ export function AppShell({
     });
   }, [router]);
   // Zoho is the Super Admin's alone (Settings shows everyone else just their own account).
-  const nav = role === "owner" ? NAV : NAV.filter((n) => n.to !== "/export");
+  const OWNER_ONLY: NavKey[] = ["/export", "/founder", "/expenses"];
+  const nav = role === "owner" ? NAV : NAV.filter((n) => !OWNER_ONLY.includes(n.to));
   const extra = nav.filter((n) => !n.main);
   const extraOn = extra.some((n) => path.startsWith(n.to));
   const extraBadge = extra.reduce((a, n) => a + (badges[n.to] ?? 0), 0);

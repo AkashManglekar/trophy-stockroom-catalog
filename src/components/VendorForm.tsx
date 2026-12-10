@@ -49,7 +49,7 @@ const SECTIONS: { title: string; open: boolean; fields: F[] }[] = [
         label: "GST treatment *",
         options: GST_TREATMENTS.map(([v, l]) => ({ v, l })),
       },
-      { k: "gstin", label: "GSTIN", upper: true },
+      { k: "gstin", label: "GSTIN (optional)", upper: true },
       { k: "source_of_supply", label: "Source of supply *", options: STATE_OPTS },
       { k: "pan", label: "PAN", upper: true },
       { k: "msme", label: "MSME / Udyam no." },
@@ -193,7 +193,11 @@ export function vendorRow(v: VendorValues) {
     phone: s("phone"),
     mobile: s("mobile"),
     website: s("website"),
-    gst_treatment: g("gst_treatment") || "business_registered_regular",
+    // No GSTIN = an unregistered supplier, whatever the default treatment said.
+    gst_treatment:
+      !g("gstin") && (g("gst_treatment") || "business_registered_regular").startsWith("business_registered")
+        ? "business_unregistered"
+        : g("gst_treatment") || "business_registered_regular",
     gstin: up("gstin"),
     source_of_supply: s("source_of_supply"),
     pan: up("pan"),

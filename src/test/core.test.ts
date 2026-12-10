@@ -202,7 +202,6 @@ describe("vendors", () => {
   it("lists missing Zoho fields", () => {
     expect(vendorIssues({ gst_treatment: "business_registered_regular" })).toEqual([
       "display name",
-      "GSTIN",
       "source of supply",
     ]);
   });
