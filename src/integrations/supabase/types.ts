@@ -557,6 +557,10 @@ export type Database = {
           created_at: string | null
           customisable: boolean | null
           description: string | null
+          dim_height: number | null
+          dim_note: string | null
+          dim_unit: string
+          dim_width: number | null
           div: string
           extra_cost: number | null
           family_id: string
@@ -580,12 +584,8 @@ export type Database = {
           price_value: number | null
           reorder_point: number | null
           sample_piece: boolean
-          dim_width: number | null
-          dim_height: number | null
-          dim_unit: string
-          shape: string | null
-          dim_note: string | null
           selling: number | null
+          shape: string | null
           size: string
           spec_code: string
           sport: string
@@ -605,6 +605,10 @@ export type Database = {
           created_at?: string | null
           customisable?: boolean | null
           description?: string | null
+          dim_height?: number | null
+          dim_note?: string | null
+          dim_unit?: string
+          dim_width?: number | null
           div: string
           extra_cost?: number | null
           family_id: string
@@ -628,12 +632,8 @@ export type Database = {
           price_value?: number | null
           reorder_point?: number | null
           sample_piece?: boolean
-          dim_width?: number | null
-          dim_height?: number | null
-          dim_unit?: string
-          shape?: string | null
-          dim_note?: string | null
           selling?: number | null
+          shape?: string | null
           size?: string
           spec_code: string
           sport: string
@@ -652,6 +652,10 @@ export type Database = {
           created_at?: string | null
           customisable?: boolean | null
           description?: string | null
+          dim_height?: number | null
+          dim_note?: string | null
+          dim_unit?: string
+          dim_width?: number | null
           div?: string
           extra_cost?: number | null
           family_id?: string
@@ -675,12 +679,8 @@ export type Database = {
           price_value?: number | null
           reorder_point?: number | null
           sample_piece?: boolean
-          dim_width?: number | null
-          dim_height?: number | null
-          dim_unit?: string
-          shape?: string | null
-          dim_note?: string | null
           selling?: number | null
+          shape?: string | null
           size?: string
           spec_code?: string
           sport?: string
