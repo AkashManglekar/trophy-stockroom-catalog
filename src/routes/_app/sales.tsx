@@ -6,7 +6,7 @@ import { Ban, FileUp, Pencil, RefreshCw, Send, ShoppingCart } from "lucide-react
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { inr, type SaleLine } from "@/lib/domain";
-import { errMsg, useInvalidate, useProducts, useSales } from "@/lib/data";
+import { errMsg, useInvalidate, useProducts, useReviewLines, useSales } from "@/lib/data";
 import { parseSalesRows } from "@/lib/sales";
 import {
   cancelSale,
@@ -14,6 +14,7 @@ import {
   disconnectZoho,
   pushSaleToZoho,
   syncZohoSales,
+  importSalesDocs,
   zohoSyncStatus,
   type SyncResult,
 } from "@/lib/zoho-sync.functions";
@@ -31,6 +32,8 @@ import {
 } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { RecordSale, type SaleEdit } from "@/components/RecordSale";
+import { ReviewQueue } from "@/components/ReviewQueue";
+import { CataloguePush } from "@/components/CataloguePush";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/sales")({
@@ -71,17 +74,10 @@ function SalesPage() {
   const revenue =
     mSales.reduce((a, s) => a + Number(s.amount ?? 0), 0) -
     mReturns.reduce((a, s) => a + Number(s.amount ?? 0), 0);
-  const unmatched = useMemo(() => {
-    const m = new Map<string, { key: string; name: string; qty: number; docs: Set<string> }>();
-    for (const s of lines.filter((x) => !x.product_id)) {
-      const k = keyOf(s);
-      const g = m.get(k) ?? { key: k, name: s.item_name ?? s.sku ?? "?", qty: 0, docs: new Set() };
-      g.qty += Number(s.qty);
-      g.docs.add(s.doc_no ?? s.doc_id);
-      m.set(k, g);
-    }
-    return [...m.values()].sort((a, b) => b.qty - a.qty);
-  }, [lines]);
+  const review = useReviewLines();
+  const toReview = (review.data ?? []).filter(
+    (s) => s.review_status === "review" && !["void", "draft"].includes(s.doc_status ?? ""),
+  ).length;
   const shown = lines.filter((s) => {
     const t = q.trim().toLowerCase();
     if (!t) return true;
@@ -138,7 +134,7 @@ function SalesPage() {
       }
       toast.success(
         `Synced ${r.docs} document${r.docs === 1 ? "" : "s"} · ${r.unitsApplied} unit${r.unitsApplied === 1 ? "" : "s"} moved` +
-          (r.unmatched ? ` · ${r.unmatched} line(s) need a product` : ""),
+          (r.unmatched ? ` · ${r.unmatched} line(s) to review` : ""),
       );
       await inv("sales", "products", "adjustments", "zoho-status");
     } catch (e) {
@@ -161,21 +157,13 @@ function SalesPage() {
       const { docs, problems } = parseSalesRows(rows);
       if (problems.length) throw new Error(problems.join("; "));
       if (!docs.length) throw new Error("No invoice lines found in that file");
-      let units = 0;
-      let unm = 0;
-      for (let i = 0; i < docs.length; i += 50) {
-        const { data, error } = await supabase.rpc("apply_sales", {
-          p_docs: docs.slice(i, i + 50),
-          p_source: "zoho",
-        });
-        if (error) throw error;
-        const r = data as { units_applied: number; unmatched: number };
-        units += r.units_applied;
-        unm = r.unmatched;
-      }
+      const r = await importSalesDocs({ data: { docs: docs as never } });
+      const units = r.units;
+      const unm = r.review;
       toast.success(
         `Imported ${docs.length} ${docs[0]!.kind === "credit" ? "credit note" : "invoice"}${docs.length === 1 ? "" : "s"} · ${units} units moved` +
-          (unm ? ` · ${unm} line(s) need a product` : ""),
+          (unm ? ` · ${unm} line(s) to review` : "") +
+          (r.dropped ? ` · ${r.dropped} service line(s) left out` : ""),
       );
       await inv("sales", "products", "adjustments");
     } catch (e) {
@@ -183,19 +171,6 @@ function SalesPage() {
     } finally {
       setBusy("");
     }
-  }
-  async function map(key: string, productId: string) {
-    if (!productId) return;
-    const { data, error } = await supabase.rpc("map_sale_item", {
-      p_key: key,
-      p_product: productId,
-    });
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    toast.success(`Mapped — ${data} line(s) applied; future sales of this item map automatically`);
-    await inv("sales", "products", "adjustments");
   }
 
   const st = status.data;
@@ -272,10 +247,10 @@ function SalesPage() {
           sub={st?.source === "app" ? "Zoho connected" : "Zoho not connected"}
         />
         <Tile
-          k="Need a product"
-          v={String(unmatched.length)}
-          sub="Zoho items not matched yet"
-          warn={unmatched.length > 0}
+          k="To review"
+          v={String(toReview)}
+          sub="Zoho lines that aren't a stockroom product"
+          warn={toReview > 0}
         />
       </div>
 
@@ -296,45 +271,8 @@ function SalesPage() {
         </Card>
       )}
 
-      {unmatched.length > 0 && (
-        <Card className="border-warning">
-          <CardTitle>Zoho items to match · {unmatched.length}</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            These sold in Zoho but no stockroom product matched by SKU or name. Pick the product
-            once — stock is corrected now and every future sale of that item maps automatically.
-          </p>
-          <div className="grid gap-2">
-            {unmatched.map((u) => (
-              <div
-                key={u.key}
-                className="grid gap-2 rounded-xl border p-2.5 sm:grid-cols-[1fr_320px] sm:items-center"
-              >
-                <div className="min-w-0">
-                  <strong className="wrap-any text-sm">{u.name}</strong>
-                  <p className="text-xs text-muted-foreground">
-                    {u.qty} sold · {[...u.docs].slice(0, 4).join(", ")}
-                    {u.docs.size > 4 ? "…" : ""}
-                  </p>
-                </div>
-                <Select
-                  disabled={!canPublish}
-                  defaultValue=""
-                  onChange={(e) => map(u.key, e.target.value)}
-                >
-                  <option value="">Choose stockroom product…</option>
-                  {(products.data ?? [])
-                    .filter((p) => p.status !== "Archived")
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.code} · {p.friendly_name}
-                      </option>
-                    ))}
-                </Select>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+      {products.data && <ReviewQueue products={products.data} canPublish={canPublish} />}
+      {canPublish && st?.source === "app" && <CataloguePush />}
 
       <Card>
         <CardTitle

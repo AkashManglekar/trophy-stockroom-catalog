@@ -240,6 +240,23 @@ export const useVendorNotes = (vendorId: string | null) =>
       ),
   });
 /** Sales lines (Zoho invoices / credit notes) from the last `days` days. */
+/** Zoho lines that aren't a stockroom product yet (plus dismissed / resolved ones). */
+export const useReviewLines = () =>
+  useQuery({
+    queryKey: ["sales", "review"],
+    staleTime: STALE,
+    queryFn: async () =>
+      all<SaleLine>(
+        supabase
+          .from("sales_lines")
+          .select("*")
+          .in("review_status", ["review", "dismissed", "resolved"])
+          .neq("qty", 0)
+          .order("doc_date", { ascending: false })
+          .range(0, 1999),
+      ),
+  });
+
 export const useSales = (days = 400) =>
   useQuery({
     queryKey: ["sales", days],
@@ -252,6 +269,7 @@ export const useSales = (days = 400) =>
           supabase
             .from("sales_lines")
             .select("*")
+            .eq("review_status", "catalogue")
             .or(`doc_date.gte.${since},doc_date.is.null`)
             .order("doc_date", { ascending: false })
             .range(from, from + 999),

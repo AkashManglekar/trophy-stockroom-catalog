@@ -215,6 +215,82 @@ async function admin() {
   return supabaseAdmin;
 }
 
+type ZItem = { item_id: string; name: string; sku?: string; rate?: number; product_type?: string };
+
+/** Every Zoho item (≤ 2,000), one call per 200. */
+async function allZohoItems(c: Cfg): Promise<ZItem[]> {
+  const out: ZItem[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const j = await zget<{ items?: ZItem[]; page_context?: { has_more_page?: boolean } }>(
+      c,
+      "/items",
+      { per_page: "200", page: String(page), filter_by: "Status.All" },
+    );
+    out.push(...(j.items ?? []));
+    if (!j.page_context?.has_more_page) break;
+  }
+  return out;
+}
+
+/**
+ * Zoho holds the whole business. Service items (events, food, rentals, EOS…) never come into the
+ * stockroom; goods lines that aren't a stockroom product wait for review on the Sales page.
+ * Service ids and names are cached in settings so file imports can use them too.
+ */
+async function serviceItems(db: Db, c: Cfg | null) {
+  const { all } = await syncState(db);
+  const cache = (all["zoho_services"] ?? null) as {
+    ids: string[];
+    names: string[];
+    at: string;
+  } | null;
+  const fresh = cache && Date.now() - Date.parse(cache.at) < 6 * 3_600_000;
+  if (c?.ok && !fresh) {
+    try {
+      const items = await allZohoItems(c);
+      const svc = items.filter((i) => i.product_type === "service");
+      const next = {
+        ids: svc.map((i) => i.item_id),
+        names: svc.map((i) => i.name.trim().toLowerCase()),
+        at: new Date().toISOString(),
+      };
+      const { all: latest } = await syncState(db);
+      await db
+        .from("app_settings")
+        .update({ data: { ...latest, zoho_services: next } as never })
+        .eq("id", 1);
+      return next;
+    } catch {
+      /* keep the cache */
+    }
+  }
+  return cache ?? { ids: [], names: [], at: "" };
+}
+
+function dropServices<D extends { lines: { item_id?: string; name?: string }[] }>(
+  docs: D[],
+  svc: { ids: string[]; names: string[] },
+): { docs: D[]; dropped: number } {
+  const ids = new Set(svc.ids);
+  const names = new Set(svc.names);
+  let dropped = 0;
+  const out = docs.map((d) => ({
+    ...d,
+    lines: d.lines.filter((l) => {
+      const isSvc =
+        (l.item_id && ids.has(String(l.item_id))) ||
+        names.has(
+          String(l.name ?? "")
+            .trim()
+            .toLowerCase(),
+        );
+      if (isSvc) dropped++;
+      return !isSvc;
+    }),
+  }));
+  return { docs: out, dropped };
+}
+
 async function syncState(db: Awaited<ReturnType<typeof admin>>) {
   const { data } = await db.from("app_settings").select("data").eq("id", 1).maybeSingle();
   const all = (data?.data ?? {}) as Record<string, unknown>;
@@ -279,10 +355,11 @@ export const syncZohoSales = createServerFn({ method: "POST" })
         ? new Date(Date.parse(s.cursor) - 10 * 60_000).toISOString()
         : new Date(Date.now() - 30 * 86_400_000).toISOString());
     try {
-      const docs = [
-        ...(await fetchDocs(c, "invoice", since)),
-        ...(await fetchDocs(c, "credit", since)),
-      ];
+      const svc = await serviceItems(db, c);
+      const { docs } = dropServices(
+        [...(await fetchDocs(c, "invoice", since)), ...(await fetchDocs(c, "credit", since))],
+        svc,
+      );
       let lines = 0;
       let units = 0;
       let unmatched = 0;
@@ -297,10 +374,11 @@ export const syncZohoSales = createServerFn({ method: "POST" })
         units += res.units_applied;
         unmatched = res.unmatched;
       }
+      const { all: latest } = await syncState(db);
       await db
         .from("app_settings")
         .update({
-          data: { ...all, zoho_sync: { last_run: startedAt, cursor: startedAt } } as never,
+          data: { ...latest, zoho_sync: { last_run: startedAt, cursor: startedAt } } as never,
         })
         .eq("id", 1);
       return {
@@ -584,7 +662,7 @@ async function taxIds(c: Cfg, pct: number) {
 }
 
 /** Zoho item for a product: known link → search by SKU → create it (with its GST). */
-async function itemIdFor(c: Cfg, db: Db, l: SellLine): Promise<string> {
+async function itemIdFor(c: Cfg, db: Db, l: SellLine, bySku?: Map<string, ZItem>): Promise<string> {
   const { data: known } = await db
     .from("zoho_item_map")
     .select("zoho_key")
@@ -594,8 +672,8 @@ async function itemIdFor(c: Cfg, db: Db, l: SellLine): Promise<string> {
   const k = known?.[0]?.zoho_key;
   if (k) return k.slice(2);
   // Zoho's item list can't filter by SKU — page through and match it.
-  let id: string | undefined;
-  for (let page = 1; page <= 10 && !id; page++) {
+  let id: string | undefined = bySku?.get(l.code.toUpperCase())?.item_id;
+  for (let page = 1; page <= 10 && !id && !bySku; page++) {
     const j = await zget<{
       items?: { item_id: string; sku?: string }[];
       page_context?: { has_more_page?: boolean };
@@ -1037,4 +1115,93 @@ export const createZohoItems = createServerFn({ method: "POST" })
       }
     }
     return { done, failed };
+  });
+
+/** Zoho export files: same rule as the sync — service lines are left out. */
+export const importSalesDocs = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { docs: Doc[] }) => d)
+  .handler(async ({ data, context }) => {
+    const { db } = await requirePublisher(context.userId);
+    const c = await cfg();
+    const svc = await serviceItems(db, c.ok ? c : null);
+    const { docs, dropped } = dropServices(data.docs ?? [], svc);
+    let units = 0;
+    let review = 0;
+    for (let i = 0; i < docs.length; i += 50) {
+      const { data: r, error } = await db.rpc("apply_sales", {
+        p_docs: docs.slice(i, i + 50) as never,
+        p_source: "zoho",
+      });
+      if (error) throw new Error(error.message);
+      const x = r as { units_applied: number; unmatched: number };
+      units += x.units_applied;
+      review = x.unmatched;
+    }
+    return { docs: docs.length, units, review, dropped };
+  });
+
+export type CataloguePush = {
+  total: number;
+  next: number | null;
+  created: number;
+  updated: number;
+  unchanged: number;
+  failed: string[];
+};
+
+/**
+ * Put the catalogue in Zoho: one item per product size, SKU = product code, rate = its selling
+ * price before GST. Existing items (matched by SKU) get their name / rate refreshed. Runs in
+ * batches; call again with `next` until it's null.
+ */
+export const pushCatalogueToZoho = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { offset?: number }) => d)
+  .handler(async ({ data, context }): Promise<CataloguePush> => {
+    const { db } = await requirePublisher(context.userId);
+    const c = await cfg();
+    if (!c.ok) throw new Error("Zoho Books isn't connected — connect it on the Sales page");
+    const { data: prods, error } = await db
+      .from("products")
+      .select("id,code,selling,status")
+      .eq("is_sample", false)
+      .eq("sample_piece", false)
+      .in("status", ["Active", "Clearance"])
+      .order("code");
+    if (error) throw new Error(error.message);
+    const list = (prods ?? []).filter((p) => Number(p.selling ?? 0) > 0);
+    const offset = Math.max(0, data.offset ?? 0);
+    const batch = list.slice(offset, offset + 25);
+    const items = await allZohoItems(c);
+    const bySku = new Map(items.filter((i) => i.sku).map((i) => [String(i.sku).toUpperCase(), i]));
+    const lines = await sellLines(
+      db,
+      batch.map((p) => ({ productId: p.id, qty: 1, rate: r2(Number(p.selling ?? 0)) })),
+    );
+    let created = 0;
+    let updated = 0;
+    let unchanged = 0;
+    const failed: string[] = [];
+    for (const l of lines) {
+      try {
+        const hit = bySku.get(l.code.toUpperCase());
+        if (hit) {
+          await db
+            .from("zoho_item_map")
+            .upsert({ zoho_key: `i:${hit.item_id}`, product_id: l.productId });
+          if (Math.abs(Number(hit.rate ?? 0) - l.rate) >= 0.01) {
+            await zsend(c, "PUT", `/items/${hit.item_id}`, { rate: l.rate });
+            updated++;
+          } else unchanged++;
+        } else {
+          await itemIdFor(c, db, l, bySku);
+          created++;
+        }
+      } catch (e) {
+        failed.push(`${l.code}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const next = offset + batch.length < list.length ? offset + batch.length : null;
+    return { total: list.length, next, created, updated, unchanged, failed };
   });

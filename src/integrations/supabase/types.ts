@@ -987,6 +987,8 @@ export type Database = {
           qty: number
           rate: number | null
           recorded_by: string | null
+          review_status: string
+          split_of: string | null
           sku: string | null
           source: string
           updated_at: string
@@ -1012,6 +1014,8 @@ export type Database = {
           qty?: number
           rate?: number | null
           recorded_by?: string | null
+          review_status?: string
+          split_of?: string | null
           sku?: string | null
           source?: string
           updated_at?: string
@@ -1036,6 +1040,8 @@ export type Database = {
           qty?: number
           rate?: number | null
           recorded_by?: string | null
+          review_status?: string
+          split_of?: string | null
           sku?: string | null
           source?: string
           updated_at?: string
@@ -1760,6 +1766,12 @@ export type Database = {
       }
       size_label: { Args: { p_size: string; p_unit: string }; Returns: string }
       size_tag: { Args: { p_size: string; p_unit: string }; Returns: string }
+      split_sale_line: {
+        Args: { p_line: string; p_parts: Json }
+        Returns: number
+      }
+      unsplit_sale_line: { Args: { p_line: string }; Returns: number }
+      set_review_status: { Args: { p_lines: string[]; p_status: string }; Returns: number }
       stock_movements_by_month: {
         Args: Record<PropertyKey, never>
         Returns: {
