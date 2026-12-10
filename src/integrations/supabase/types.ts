@@ -14,51 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      expenses: {
-        Row: {
-          amount: number
-          category: string
-          created_at: string
-          created_by: string | null
-          end_date: string | null
-          expense_date: string
-          id: string
-          notes: string | null
-          paid_via: string | null
-          recurrence: string
-          title: string
-          updated_at: string
-        }
-        Insert: {
-          amount: number
-          category: string
-          created_at?: string
-          created_by?: string | null
-          end_date?: string | null
-          expense_date?: string
-          id?: string
-          notes?: string | null
-          paid_via?: string | null
-          recurrence?: string
-          title: string
-          updated_at?: string
-        }
-        Update: {
-          amount?: number
-          category?: string
-          created_at?: string
-          created_by?: string | null
-          end_date?: string | null
-          expense_date?: string
-          id?: string
-          notes?: string | null
-          paid_via?: string | null
-          recurrence?: string
-          title?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       adjustments: {
         Row: {
           created_at: string | null
@@ -433,6 +388,52 @@ export type Database = {
           rounding?: number
           sort?: number
           target_margin?: number
+        }
+        Relationships: []
+      }
+      expenses: {
+        Row: {
+          amount: number
+          category: string
+          created_at: string
+          created_by: string | null
+          end_date: string | null
+          expense_date: string
+          id: string
+          notes: string | null
+          paid_via: string | null
+          recurrence: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          category: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          expense_date?: string
+          id?: string
+          notes?: string | null
+          paid_via?: string | null
+          recurrence?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          expense_date?: string
+          id?: string
+          notes?: string | null
+          paid_via?: string | null
+          recurrence?: string
+          title?: string
+          updated_at?: string
         }
         Relationships: []
       }
