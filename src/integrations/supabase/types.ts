@@ -988,9 +988,9 @@ export type Database = {
           rate: number | null
           recorded_by: string | null
           review_status: string
-          split_of: string | null
           sku: string | null
           source: string
+          split_of: string | null
           updated_at: string
           zoho_doc_id: string | null
           zoho_item_id: string | null
@@ -1015,9 +1015,9 @@ export type Database = {
           rate?: number | null
           recorded_by?: string | null
           review_status?: string
-          split_of?: string | null
           sku?: string | null
           source?: string
+          split_of?: string | null
           updated_at?: string
           zoho_doc_id?: string | null
           zoho_item_id?: string | null
@@ -1041,9 +1041,9 @@ export type Database = {
           rate?: number | null
           recorded_by?: string | null
           review_status?: string
-          split_of?: string | null
           sku?: string | null
           source?: string
+          split_of?: string | null
           updated_at?: string
           zoho_doc_id?: string | null
           zoho_item_id?: string | null
@@ -1054,6 +1054,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_lines_split_of_fkey"
+            columns: ["split_of"]
+            isOneToOne: false
+            referencedRelation: "sales_lines"
             referencedColumns: ["id"]
           },
         ]
@@ -1731,6 +1738,7 @@ export type Database = {
         Returns: Json
       }
       refresh_product_cost: { Args: { p_product: string }; Returns: undefined }
+      refresh_review_status: { Args: { p_line: string }; Returns: undefined }
       reject_bill: {
         Args: { p_id: string; p_note: string }
         Returns: undefined
@@ -1754,6 +1762,10 @@ export type Database = {
         Returns: undefined
       }
       set_placeholder_name: { Args: { p_family: string }; Returns: string }
+      set_review_status: {
+        Args: { p_lines: string[]; p_status: string }
+        Returns: number
+      }
       set_vendor_code: {
         Args: {
           p_all_sizes?: boolean
@@ -1770,8 +1782,6 @@ export type Database = {
         Args: { p_line: string; p_parts: Json }
         Returns: number
       }
-      unsplit_sale_line: { Args: { p_line: string }; Returns: number }
-      set_review_status: { Args: { p_lines: string[]; p_status: string }; Returns: number }
       stock_movements_by_month: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1792,6 +1802,7 @@ export type Database = {
         Returns: string
       }
       terms_days: { Args: { p_from: string; p_terms: string }; Returns: number }
+      unsplit_sale_line: { Args: { p_line: string }; Returns: number }
       update_bill: {
         Args: { p_header: Json; p_lines: Json; p_receipt: string }
         Returns: string[]
