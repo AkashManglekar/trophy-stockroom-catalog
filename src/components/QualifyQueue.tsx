@@ -363,8 +363,8 @@ function DocEditor({
                 stock_mode: p.stockMode,
               })),
       })),
-      p_reason: reason.trim() || null,
-      p_link: excludeAll ? null : link,
+      p_reason: (reason.trim() || null) as string, // function accepts null
+      p_link: (excludeAll ? null : link) as string, // function accepts null
     });
     setBusy(false);
     if (error) {
