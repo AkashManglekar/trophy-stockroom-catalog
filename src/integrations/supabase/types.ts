@@ -968,6 +968,46 @@ export type Database = {
           },
         ]
       }
+      sale_costs: {
+        Row: {
+          amount: number
+          category: string
+          cost_date: string
+          created_at: string
+          created_by_email: string | null
+          doc_id: string
+          doc_kind: string
+          id: string
+          remark: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          category: string
+          cost_date: string
+          created_at?: string
+          created_by_email?: string | null
+          doc_id: string
+          doc_kind?: string
+          id?: string
+          remark?: string | null
+          source: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          cost_date?: string
+          created_at?: string
+          created_by_email?: string | null
+          doc_id?: string
+          doc_kind?: string
+          id?: string
+          remark?: string | null
+          source?: string
+        }
+        Relationships: []
+      }
       sale_qualifications: {
         Row: {
           doc_id: string
@@ -1002,45 +1042,6 @@ export type Database = {
           source?: string
           status?: string
           updated_at?: string
-        }
-        Relationships: []
-      }
-      sale_costs: {
-        Row: {
-          amount: number
-          category: string
-          cost_date: string
-          created_at: string
-          created_by_email: string | null
-          doc_id: string
-          doc_kind: string
-          id: string
-          remark: string | null
-          source: string
-        }
-        Insert: {
-          amount: number
-          category: string
-          cost_date: string
-          created_at?: string
-          created_by_email?: string | null
-          doc_id: string
-          doc_kind?: string
-          id?: string
-          remark?: string | null
-          source: string
-        }
-        Update: {
-          amount?: number
-          category?: string
-          cost_date?: string
-          created_at?: string
-          created_by_email?: string | null
-          doc_id?: string
-          doc_kind?: string
-          id?: string
-          remark?: string | null
-          source?: string
         }
         Relationships: []
       }
@@ -1839,16 +1840,6 @@ export type Database = {
         Args: { p_id: string; p_note: string }
         Returns: undefined
       }
-      set_sale_costs: {
-        Args: {
-          p_costs: Json
-          p_date: string
-          p_doc: string
-          p_kind: string
-          p_source: string
-        }
-        Returns: number
-      }
       remember_zoho_item: {
         Args: { p_item: string; p_product: string }
         Returns: undefined
@@ -1874,6 +1865,16 @@ export type Database = {
       set_placeholder_name: { Args: { p_family: string }; Returns: string }
       set_review_status: {
         Args: { p_lines: string[]; p_status: string }
+        Returns: number
+      }
+      set_sale_costs: {
+        Args: {
+          p_costs: Json
+          p_date: string
+          p_doc: string
+          p_kind: string
+          p_source: string
+        }
         Returns: number
       }
       set_vendor_code: {
