@@ -1771,6 +1771,10 @@ export type Database = {
       }
       next_vendor_code: { Args: Record<PropertyKey, never>; Returns: string }
       owner_email: { Args: Record<PropertyKey, never>; Returns: string }
+      remember_zoho_item: {
+        Args: { p_item: string; p_product: string }
+        Returns: undefined
+      }
       qualify_sale_doc: {
         Args: {
           p_doc: string

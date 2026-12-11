@@ -250,3 +250,44 @@ export function nearbySales(
     .filter((x) => x.date && days(x.date, date) <= withinDays)
     .sort((a, b) => days(a.date, date) - days(b.date, date));
 }
+
+const TYPE_WORDS: [RegExp, string, string][] = [
+  [/jersey/i, "AP", "JRS"],
+  [/t-?shirt|tee\b/i, "AP", "TSH"],
+  [/polo/i, "AP", "POL"],
+  [/jacket/i, "AP", "JKT"],
+  [/\bcap\b/i, "AP", "CAP"],
+  [/short/i, "AP", "SHT"],
+  [/track/i, "AP", "TRK"],
+  [/sock/i, "AP", "SCK"],
+  [/\bkit\b/i, "AP", "KIT"],
+  [/ribbon/i, "TR", "RIB"],
+  [/medal/i, "TR", "MED"],
+  [/memento|momento/i, "TR", "MOM"],
+  [/shield/i, "TR", "SHD"],
+  [/plaque/i, "TR", "PLQ"],
+  [/badge/i, "TR", "BDG"],
+  [/turf/i, "IN", "TRF"],
+  [/floor/i, "IN", "FLR"],
+  [/\bnet\b/i, "IN", "NET"],
+  [/\bmat\b/i, "IN", "MAT"],
+  [/goal/i, "IN", "GPT"],
+  [/fenc/i, "IN", "FEN"],
+  [/light/i, "IN", "LGT"],
+  [/paint|marking/i, "IN", "MRK"],
+  [/trophy|cup/i, "TR", "CUP"],
+];
+/** Best guess of the product type from a Zoho line's name ("Sports Jersey" → Apparel · Jersey). */
+export function guessType<T extends { div: string; code: string; name: string }>(
+  name: string,
+  types: T[],
+): T | undefined {
+  const byName = types.find((t) => new RegExp(`\\b${t.name}\\b`, "i").test(name));
+  if (byName) return byName;
+  for (const [re, div, code] of TYPE_WORDS)
+    if (re.test(name)) {
+      const t = types.find((x) => x.div === div && x.code === code);
+      if (t) return t;
+    }
+  return undefined;
+}

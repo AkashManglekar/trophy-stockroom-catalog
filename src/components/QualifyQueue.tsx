@@ -9,6 +9,7 @@ import {
   useInvalidate,
   useIssues,
   useQualifications,
+  useRefData,
   useSales,
   useZohoLines,
   type Qualification,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/qualify";
 import { Card, CardTitle, Code, Field, Pill, Select, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
+import { AddFromLine } from "@/components/AddFromLine";
 import { cn } from "@/lib/utils";
 
 type Doc = {
@@ -276,6 +278,7 @@ function DocEditor({
   onClose: () => void;
 }) {
   const inv = useInvalidate();
+  const ref = useRefData();
   const counts = useCountAdjustments();
   const issues = useIssues();
   const [lines, setLines] = useState<DraftLine[]>(() => draftFor(doc.lines as never));
@@ -481,6 +484,42 @@ function DocEditor({
             </div>
             {!l.exclude && (
               <>
+                {canQualify &&
+                  ref.data &&
+                  !credit &&
+                  l.parts.every((p) => !p.productId) &&
+                  (() => {
+                    const src = doc.lines.find((x) => x.id === l.lineId);
+                    return (
+                      <AddFromLine
+                        line={{
+                          name: l.name,
+                          qty: l.qty,
+                          amount: l.amount,
+                          zohoItemId: src?.zoho_item_id ?? null,
+                          gst: src?.gst != null ? Number(src.gst) : null,
+                        }}
+                        docNo={doc.docNo}
+                        docDate={doc.date}
+                        customer={doc.customer}
+                        ref_={ref.data}
+                        onCreated={(id) =>
+                          setLine(i, (x) => ({
+                            ...x,
+                            parts: [
+                              {
+                                partId: x.parts[0]?.partId,
+                                productId: id,
+                                qty: String(x.qty),
+                                amount: String(x.amount),
+                                stockMode: "reduce",
+                              },
+                            ],
+                          }))
+                        }
+                      />
+                    );
+                  })()}
                 {l.parts.map((p, k) => {
                   const hints = hintsFor(p.productId, doc.date, hintCtx);
                   const prod = byId.get(p.productId);

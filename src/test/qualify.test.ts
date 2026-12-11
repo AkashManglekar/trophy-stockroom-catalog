@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   draftFor,
   fillFromSale,
+  guessType,
   hintsFor,
   linkCandidates,
   matchInvoice,
@@ -148,5 +149,19 @@ describe("linking an invoice to a sale recorded here", () => {
     const out = fillFromSale(inv, sale);
     expect(out.map((l) => l.parts[0]!.productId)).toEqual(["b", "c", "a", "d"]);
     expect(out.every((l) => l.parts[0]!.stockMode === "already")).toBe(true);
+  });
+});
+
+describe("guessing the product type from a Zoho line", () => {
+  const types = [
+    { div: "AP", code: "JRS", name: "Jersey" },
+    { div: "TR", code: "MED", name: "Medal" },
+    { div: "TR", code: "CUP", name: "Cup Trophy" },
+  ];
+  it("reads the line name", () => {
+    expect(guessType("Sports Jersey", types)?.code).toBe("JRS");
+    expect(guessType("Medals", types)?.code).toBe("MED");
+    expect(guessType("Trophy", types)?.code).toBe("CUP");
+    expect(guessType("Engraving", types)).toBeUndefined();
   });
 });
