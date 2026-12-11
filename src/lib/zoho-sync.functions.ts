@@ -927,6 +927,10 @@ async function appSale(db: Db, docId: string) {
   if (error) throw new Error(error.message);
   const live = (data ?? []).filter((r) => Number(r.qty) > 0);
   if (!live.length) throw new Error("Sale not found");
+  if (live.some((r) => r.review_status === "merged"))
+    throw new Error(
+      "This sale is linked to its Zoho invoice — change it in Zoho, or undo the invoice's qualification first",
+    );
   return live;
 }
 

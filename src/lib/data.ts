@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import {
   normaliseSettings,
   type Adjustment,
@@ -257,6 +258,61 @@ export const useReviewLines = () =>
       ),
   });
 
+export type Qualification = Tables<"sale_qualifications">;
+/** Qualification state of every Zoho invoice / credit note. */
+export const useQualifications = () =>
+  useQuery({
+    queryKey: ["sales", "qualifications"],
+    staleTime: STALE,
+    queryFn: async () =>
+      all<Qualification>(
+        supabase
+          .from("sale_qualifications")
+          .select("*")
+          .order("updated_at", { ascending: false })
+          .range(0, 1999),
+      ),
+  });
+
+/** Every Zoho line (as synced, and the qualified parts made from them). */
+export const useZohoLines = () =>
+  useQuery({
+    queryKey: ["sales", "zoho-lines"],
+    staleTime: STALE,
+    queryFn: async () => {
+      const out: SaleLine[] = [];
+      for (let from = 0; ; from += 1000) {
+        const page = await all<SaleLine>(
+          supabase
+            .from("sales_lines")
+            .select("*")
+            .neq("source", "app")
+            .order("doc_date", { ascending: false })
+            .range(from, from + 999),
+        );
+        out.push(...page);
+        if (page.length < 1000) break;
+      }
+      return out;
+    },
+  });
+
+/** Physical counts (for the "already reduced?" check). */
+export const useCountAdjustments = () =>
+  useQuery({
+    queryKey: ["adjustments", "counts"],
+    staleTime: STALE,
+    queryFn: async () =>
+      all<{ product_id: string; qty: number; created_at: string | null }>(
+        supabase
+          .from("adjustments")
+          .select("product_id,qty,created_at")
+          .eq("reason", "Physical count")
+          .gte("created_at", new Date(Date.now() - 400 * 86_400_000).toISOString())
+          .range(0, 4999),
+      ),
+  });
+
 export const useSales = (days = 400) =>
   useQuery({
     queryKey: ["sales", days],
@@ -270,6 +326,7 @@ export const useSales = (days = 400) =>
             .from("sales_lines")
             .select("*")
             .eq("review_status", "catalogue")
+            .eq("qualified", true)
             .or(`doc_date.gte.${since},doc_date.is.null`)
             .order("doc_date", { ascending: false })
             .range(from, from + 999),

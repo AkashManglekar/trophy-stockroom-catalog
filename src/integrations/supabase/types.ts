@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      sale_qualifications: {
+        Row: {
+          doc_id: string
+          doc_kind: string
+          linked_doc: string | null
+          qualified_at: string | null
+          qualified_by_email: string | null
+          reason: string | null
+          source: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          doc_id: string
+          doc_kind: string
+          linked_doc?: string | null
+          qualified_at?: string | null
+          qualified_by_email?: string | null
+          reason?: string | null
+          source: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          doc_id?: string
+          doc_kind?: string
+          linked_doc?: string | null
+          qualified_at?: string | null
+          qualified_by_email?: string | null
+          reason?: string | null
+          source?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       adjustments: {
         Row: {
           created_at: string | null
@@ -988,6 +1024,8 @@ export type Database = {
           rate: number | null
           recorded_by: string | null
           review_status: string
+          qualified: boolean
+          stock_mode: string
           sku: string | null
           source: string
           split_of: string | null
@@ -1015,6 +1053,8 @@ export type Database = {
           rate?: number | null
           recorded_by?: string | null
           review_status?: string
+          qualified?: boolean
+          stock_mode?: string
           sku?: string | null
           source?: string
           split_of?: string | null
@@ -1041,6 +1081,8 @@ export type Database = {
           rate?: number | null
           recorded_by?: string | null
           review_status?: string
+          qualified?: boolean
+          stock_mode?: string
           sku?: string | null
           source?: string
           split_of?: string | null
@@ -1778,6 +1820,18 @@ export type Database = {
       }
       size_label: { Args: { p_size: string; p_unit: string }; Returns: string }
       size_tag: { Args: { p_size: string; p_unit: string }; Returns: string }
+      qualify_sale_doc: {
+        Args: {
+          p_doc: string
+          p_kind: string
+          p_lines: Json
+          p_link?: string | null
+          p_reason?: string | null
+          p_source: string
+        }
+        Returns: number
+      }
+      unqualify_sale_doc: { Args: { p_doc: string; p_kind: string; p_source: string }; Returns: number }
       split_sale_line: {
         Args: { p_line: string; p_parts: Json }
         Returns: number

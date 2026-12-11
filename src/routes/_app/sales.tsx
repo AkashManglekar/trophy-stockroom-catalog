@@ -6,7 +6,7 @@ import { Ban, FileUp, Pencil, RefreshCw, Send, ShoppingCart } from "lucide-react
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { inr, type SaleLine } from "@/lib/domain";
-import { errMsg, useInvalidate, useProducts, useReviewLines, useSales } from "@/lib/data";
+import { errMsg, useInvalidate, useProducts, useQualifications, useSales } from "@/lib/data";
 import { parseSalesRows } from "@/lib/sales";
 import {
   cancelSale,
@@ -32,7 +32,7 @@ import {
 } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { RecordSale, type SaleEdit } from "@/components/RecordSale";
-import { ReviewQueue } from "@/components/ReviewQueue";
+import { QualifyQueue } from "@/components/QualifyQueue";
 import { CataloguePush } from "@/components/CataloguePush";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +49,7 @@ const keyOf = (s: SaleLine) =>
 const month = (d: string | null) => String(d ?? "").slice(0, 7);
 
 function SalesPage() {
-  const { canPublish } = useAuth();
+  const { canPublish, canManageBills } = useAuth();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [selling, setSelling] = useState(!!search.sell);
@@ -74,9 +74,9 @@ function SalesPage() {
   const revenue =
     mSales.reduce((a, s) => a + Number(s.amount ?? 0), 0) -
     mReturns.reduce((a, s) => a + Number(s.amount ?? 0), 0);
-  const review = useReviewLines();
-  const toReview = (review.data ?? []).filter(
-    (s) => s.review_status === "review" && !["void", "draft"].includes(s.doc_status ?? ""),
+  const quals = useQualifications();
+  const toReview = (quals.data ?? []).filter((q) =>
+    ["pending", "changed"].includes(q.status),
   ).length;
   const shown = lines.filter((s) => {
     const t = q.trim().toLowerCase();
@@ -247,9 +247,9 @@ function SalesPage() {
           sub={st?.source === "app" ? "Zoho connected" : "Zoho not connected"}
         />
         <Tile
-          k="To review"
+          k="To qualify"
           v={String(toReview)}
-          sub="Zoho lines that aren't a stockroom product"
+          sub="Zoho invoices not counted yet"
           warn={toReview > 0}
         />
       </div>
@@ -271,7 +271,7 @@ function SalesPage() {
         </Card>
       )}
 
-      {products.data && <ReviewQueue products={products.data} canPublish={canPublish} />}
+      {products.data && <QualifyQueue products={products.data} canQualify={canManageBills} />}
       {canPublish && st?.source === "app" && <CataloguePush />}
 
       <Card>
