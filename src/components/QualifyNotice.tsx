@@ -9,6 +9,7 @@ export function QualifyNotice() {
   return (
     <Link
       to="/sales"
+      search={{ tab: "zoho" }}
       className="flex items-center justify-between gap-2 rounded-xl border border-warning bg-warning/10 p-3 text-sm hover:bg-warning/15"
     >
       <span>

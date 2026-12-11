@@ -140,8 +140,14 @@ async function zget<T>(c: Cfg, path: string, q: Record<string, string>) {
       continue;
     }
     const j = (await r.json()) as T & { code?: number; message?: string };
-    if (!r.ok || (j.code != null && j.code !== 0))
-      throw new Error(`Zoho: ${j.message ?? r.status}`);
+    if (!r.ok || (j.code != null && j.code !== 0)) {
+      const msg = j.message ?? String(r.status);
+      throw new Error(
+        r.status === 401 || /not authori[sz]ed|scope/i.test(msg)
+          ? `Zoho: ${msg} — the Zoho connection is missing a permission. Disconnect and reconnect Zoho Books on the Sales page with the scope shown there`
+          : `Zoho: ${msg}`,
+      );
+    }
     return j;
   }
   throw new Error("Zoho is rate-limiting — try again in a minute");

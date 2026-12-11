@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Link2, Plus, Trash2, Undo2 } from "lucide-react";
+import { CheckCircle2, EyeOff, Link2, Plus, Trash2, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { inr, type Product, type SaleLine } from "@/lib/domain";
 import {
@@ -61,7 +61,7 @@ export function QualifyQueue({
   const zl = useZohoLines();
   const sales = useSales(400);
   const [open, setOpen] = useState<string | null>(null);
-  const [showDone, setShowDone] = useState(false);
+  const [view, setView] = useState<"new" | "done">("new");
 
   const docs = useMemo(() => {
     const qBy = new Map((quals.data ?? []).map((q) => [docKey(q), q]));
@@ -97,44 +97,69 @@ export function QualifyQueue({
     [sales.data],
   );
 
-  if (!docs.length) return null;
+  if (!docs.length)
+    return (
+      <Card>
+        <CardTitle>Zoho invoices</CardTitle>
+        <p className="text-sm text-muted-foreground">No Zoho invoices synced yet.</p>
+      </Card>
+    );
   return (
-    <Card className={cn(todo.length > 0 && "border-warning")}>
-      <CardTitle
-        right={
-          done.length > 0 ? (
-            <Button size="sm" variant="ghost" onClick={() => setShowDone((v) => !v)}>
-              {showDone ? "Hide qualified" : `Qualified · ${done.length}`}
-            </Button>
-          ) : undefined
-        }
-      >
-        Zoho invoices to qualify · {todo.length}
-      </CardTitle>
-      <p className="text-sm text-muted-foreground">
-        Nothing from Zoho counts in sales, profit or stock until it's qualified here. Pick the
-        stockroom products and quantities for each line, the price each sold at, and whether stock
-        still has to come off.
-      </p>
-      {todo.length === 0 && <p className="text-sm">All qualified.</p>}
-      <div className="grid gap-2">
-        {todo.map((d) =>
-          open === d.key ? (
-            <DocEditor
-              key={d.key}
-              doc={d}
-              products={products}
-              appLines={appLines}
-              canQualify={canQualify}
-              onClose={() => setOpen(null)}
-            />
-          ) : (
-            <DocRow key={d.key} doc={d} onOpen={() => setOpen(d.key)} canQualify={canQualify} />
-          ),
-        )}
+    <Card className={cn(view === "new" && todo.length > 0 && "border-warning")}>
+      <CardTitle>Zoho invoices</CardTitle>
+      <div className="inline-flex w-fit gap-1 rounded-full border bg-muted p-1" role="tablist">
+        {(
+          [
+            ["new", `New · ${todo.length}`],
+            ["done", `Worked on · ${done.length}`],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={view === k}
+            onClick={() => {
+              setView(k);
+              setOpen(null);
+            }}
+            className={cn(
+              "rounded-full px-3 py-1.5 text-[11px] font-bold uppercase text-muted-foreground",
+              view === k && "bg-card text-primary shadow-sm",
+            )}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      {showDone && (
-        <div className="grid gap-2 border-t pt-3">
+      <p className="text-sm text-muted-foreground">
+        {view === "new"
+          ? "Nothing from Zoho counts in sales, profit or stock until it's qualified here. Pick the stockroom products and quantities for each line, the price each sold at, and whether stock still has to come off — or ignore an invoice that isn't stockroom business."
+          : "Qualified and ignored invoices. Edit to change what counted; Undo sends it back to New (stock it took is given back)."}
+      </p>
+      {view === "new" && todo.length === 0 && <p className="text-sm">All done — nothing new.</p>}
+      {view === "done" && done.length === 0 && (
+        <p className="text-sm">Nothing qualified or ignored yet.</p>
+      )}
+      {view === "new" && (
+        <div className="grid gap-2">
+          {todo.map((d) =>
+            open === d.key ? (
+              <DocEditor
+                key={d.key}
+                doc={d}
+                products={products}
+                appLines={appLines}
+                canQualify={canQualify}
+                onClose={() => setOpen(null)}
+              />
+            ) : (
+              <DocRow key={d.key} doc={d} onOpen={() => setOpen(d.key)} canQualify={canQualify} />
+            ),
+          )}
+        </div>
+      )}
+      {view === "done" && (
+        <div className="grid gap-2">
           {done.map((d) =>
             open === d.key ? (
               <DocEditor
@@ -168,6 +193,26 @@ function DocRow({
   canQualify: boolean;
 }) {
   const n = doc.lines.filter((l) => !l.split_of && Number(l.qty) !== 0).length;
+  const inv = useInvalidate();
+  const [busy, setBusy] = useState(false);
+  async function ignore() {
+    setBusy(true);
+    const { error } = await supabase.rpc("qualify_sale_doc", {
+      p_source: doc.source,
+      p_kind: doc.kind,
+      p_doc: doc.docId,
+      p_lines: doc.lines
+        .filter((l) => !l.split_of && Number(l.qty) !== 0)
+        .map((l) => ({ line_id: l.id, exclude: true, parts: [] })) as never,
+      p_reason: "Ignored — not stockroom",
+    });
+    setBusy(false);
+    if (error) toast.error(errMsg(error));
+    else {
+      toast.success(`${doc.docNo} ignored — find it under Worked on`);
+      await inv("sales", "products", "adjustments");
+    }
+  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2.5 text-sm">
       <span className="flex flex-wrap items-center gap-1.5">
@@ -183,9 +228,21 @@ function DocRow({
       <span className="flex items-center gap-2">
         <b className="tabular-nums">{inr(Math.round(total(doc)))}</b>
         {canQualify && (
-          <Button size="sm" className="rounded-full" onClick={onOpen}>
-            Qualify
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="rounded-full"
+              disabled={busy}
+              title="Not stockroom business — it won't count in sales, profit or stock"
+              onClick={() => void ignore()}
+            >
+              <EyeOff className="size-4" /> Ignore
+            </Button>
+            <Button size="sm" className="rounded-full" onClick={onOpen}>
+              Qualify
+            </Button>
+          </>
         )}
       </span>
     </div>
@@ -209,7 +266,7 @@ function DoneRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-1.5">
           <Pill tone={doc.q?.status === "qualified" ? "ok" : "mute"}>
-            {doc.q?.status === "qualified" ? "qualified" : "not stockroom"}
+            {doc.q?.status === "qualified" ? "qualified" : "ignored"}
           </Pill>
           <span className="text-xs text-muted-foreground">{doc.date}</span>
           <Code>{doc.docNo}</Code>
@@ -694,7 +751,7 @@ function DocEditor({
           {busy ? "Saving…" : "Qualify invoice"}
         </Button>
         <Button variant="outline" disabled={busy || !canQualify} onClick={() => void save(true)}>
-          Whole invoice not stockroom
+          Ignore whole invoice
         </Button>
         <Button variant="ghost" onClick={onClose}>
           Cancel
