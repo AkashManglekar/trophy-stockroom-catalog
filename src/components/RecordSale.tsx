@@ -7,7 +7,9 @@ import { recordSale, updateSale } from "@/lib/zoho-sync.functions";
 import { Card, CardTitle, Code, Field, Notice, Pill, Select, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth";
 import { GST_RATES } from "@/lib/gst";
+import { SaleCostsEditor, costTotal, saveSaleCosts, type CostRow } from "@/components/SaleCosts";
 
 /** gst: "" = the product's own GST %. */
 type Line = { id: string; q: string; productId: string; qty: string; price: string; gst: string };
@@ -19,6 +21,7 @@ export type SaleEdit = {
   phone: string;
   note: string;
   lines: { productId: string; qty: number; price: number; gst?: number }[];
+  costs?: CostRow[];
 };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const blank = (): Line => ({ id: uid(), q: "", productId: "", qty: "1", price: "", gst: "" });
@@ -44,6 +47,7 @@ export function RecordSale({
   onClose: () => void;
 }) {
   const inv = useInvalidate();
+  const { canManageBills } = useAuth();
   const sellable = useMemo(
     () =>
       products.filter(
@@ -85,6 +89,7 @@ export function RecordSale({
   const [note, setNote] = useState(edit?.note ?? "");
   /** Prices typed include GST (default) or are before GST. */
   const [incl, setIncl] = useState(true);
+  const [costs, setCosts] = useState<CostRow[]>(edit?.costs ?? []);
   // Units this sale already took out: available again while correcting it.
   const already = useMemo(() => {
     const m = new Map<string, number>();
@@ -136,6 +141,19 @@ export function RecordSale({
   const total = filled.reduce((a, r) => a + r.total, 0);
   const beforeGst = filled.reduce((a, r) => a + r.total / (1 + r.gst / 100), 0);
   const units = filled.reduce((a, r) => a + (r.qty ?? 0), 0);
+  const extra = costTotal(costs);
+  const goodsCost = filled.every((r) => r.p && r.p.landed != null)
+    ? filled.reduce((a, r) => a + (r.qty ?? 0) * Number(r.p!.landed ?? 0), 0)
+    : null;
+  const profit = goodsCost != null && filled.length ? beforeGst - goodsCost - extra : null;
+  async function keepCosts(source: string, docId: string) {
+    if (!costs.length && !edit?.costs?.length) return;
+    try {
+      await saveSaleCosts({ source, kind: "invoice", docId, date }, costs);
+    } catch (e) {
+      toast.warning(`Sale saved, but its costs weren't: ${errMsg(e)}`);
+    }
+  }
   const bad = !filled.length || filled.some((r) => r.problem);
   const gstinBad = business && gstin.trim() !== "" && gstin.trim().length !== 15;
 
@@ -159,6 +177,7 @@ export function RecordSale({
             })),
           },
         });
+        await keepCosts("app", edit.docId);
         toast.success(`${edit.docId} updated — stock adjusted for the changes`);
         await inv("sales", "products", "adjustments", "reorder_flags");
         onClose();
@@ -187,6 +206,7 @@ export function RecordSale({
           })),
         },
       });
+      await keepCosts(r.inZoho ? "zoho" : "app", r.docNo);
       if (r.inZoho) toast.success(`Sold — Zoho invoice ${r.docNo} · ${r.units} units out of stock`);
       else if (r.zohoError && toZoho)
         toast.warning(
@@ -362,6 +382,8 @@ export function RecordSale({
         </Button>
       </div>
 
+      <SaleCostsEditor rows={costs} onChange={setCosts} />
+
       <Field label="Note (optional)">
         <TextInput
           value={note}
@@ -384,6 +406,21 @@ export function RecordSale({
             <b className="block text-base tabular-nums text-foreground">{units}</b>
             units out of stock
           </span>
+          {canManageBills && profit != null && (
+            <span>
+              <b
+                className={cn(
+                  "block text-base tabular-nums",
+                  profit < 0 ? "text-destructive" : "text-foreground",
+                )}
+              >
+                {inr(r2(profit))}
+              </b>
+              profit
+              {beforeGst > 0 ? ` · ${((profit / beforeGst) * 100).toFixed(0)}%` : ""}
+              {extra > 0 ? ` after ${inr(r2(extra))} costs` : ""}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!edit && (

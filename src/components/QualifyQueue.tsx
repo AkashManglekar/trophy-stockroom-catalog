@@ -10,6 +10,8 @@ import {
   useIssues,
   useQualifications,
   useRefData,
+  useSaleCosts,
+  costKey,
   useSales,
   useZohoLines,
   type Qualification,
@@ -28,6 +30,7 @@ import {
 import { Card, CardTitle, Code, Field, Pill, Select, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { AddFromLine } from "@/components/AddFromLine";
+import { SaleCostsEditor, costRowsFrom, saveSaleCosts, type CostRow } from "@/components/SaleCosts";
 import { cn } from "@/lib/utils";
 
 type Doc = {
@@ -209,6 +212,10 @@ function DocRow({
     setBusy(false);
     if (error) toast.error(errMsg(error));
     else {
+      await saveSaleCosts(
+        { source: doc.source, kind: doc.kind, docId: doc.docId, date: doc.date },
+        [],
+      ).catch(() => undefined);
       toast.success(`${doc.docNo} ignored — find it under Worked on`);
       await inv("sales", "products", "adjustments");
     }
@@ -341,6 +348,14 @@ function DocEditor({
   const [lines, setLines] = useState<DraftLine[]>(() => draftFor(doc.lines as never));
   const [link, setLink] = useState<string | null>(doc.q?.linked_doc ?? null);
   const [reason, setReason] = useState(doc.q?.reason ?? "");
+  const allCosts = useSaleCosts();
+  const costsOf = (source: string, docId: string) =>
+    (allCosts.data ?? []).filter(
+      (c) => costKey(c) === costKey({ source, doc_kind: "invoice", doc_id: docId }),
+    );
+  const [costs, setCosts] = useState<CostRow[] | null>(null);
+  const costRows =
+    costs ?? costRowsFrom(costsOf(doc.source, doc.docId).filter((c) => c.doc_kind === doc.kind));
   const [busy, setBusy] = useState(false);
   const credit = doc.kind === "credit";
   const choices = useMemo(
@@ -398,6 +413,9 @@ function DocEditor({
   function chooseLink(id: string | null) {
     setLink(id);
     if (!id) return;
+    // The sale's costs (courier, printing…) move to the invoice.
+    const linked = costsOf("app", id);
+    if (linked.length && !costRows.length) setCosts(costRowsFrom(linked));
     setLines((ls) => fillFromSale(ls, appLines.filter((a) => a.doc_id === id) as never));
   }
 
@@ -437,10 +455,27 @@ function DocEditor({
       toast.error(errMsg(error));
       return;
     }
+    try {
+      const had = costsOf(doc.source, doc.docId).length > 0;
+      if (excludeAll) {
+        if (had)
+          await saveSaleCosts(
+            { source: doc.source, kind: doc.kind, docId: doc.docId, date: doc.date },
+            [],
+          );
+      } else if (costs !== null || had || (link && costsOf("app", link).length)) {
+        await saveSaleCosts(
+          { source: doc.source, kind: doc.kind, docId: doc.docId, date: doc.date },
+          costRows,
+        );
+        if (link && costsOf("app", link).length)
+          await saveSaleCosts({ source: "app", kind: "invoice", docId: link, date: doc.date }, []);
+      }
+    } catch (e) {
+      toast.warning(`Qualified, but the sale's costs weren't saved: ${errMsg(e)}`);
+    }
     toast.success(
-      excludeAll
-        ? `${doc.docNo} marked not stockroom`
-        : `${doc.docNo} qualified — counted in sales and stock`,
+      excludeAll ? `${doc.docNo} ignored` : `${doc.docNo} qualified — counted in sales and stock`,
     );
     await inv("sales", "products", "adjustments");
     onClose();
@@ -736,6 +771,8 @@ function DocEditor({
           </div>
         );
       })}
+
+      {!credit && <SaleCostsEditor rows={costRows} onChange={setCosts} />}
 
       {anyMismatch && (
         <Field label="Why it differs from the invoice (required)">

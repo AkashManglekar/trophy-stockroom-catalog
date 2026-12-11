@@ -14,7 +14,7 @@ import {
 import { AlertTriangle, CheckCircle2, Lightbulb, XCircle } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { inr } from "@/lib/domain";
-import { useBills, usePayments, useProducts, useRefData, useSales } from "@/lib/data";
+import { useBills, usePayments, useProducts, useRefData, useSaleCosts, useSales } from "@/lib/data";
 import { billMoney } from "@/lib/finance";
 import { useExpenses } from "@/lib/expenses-data";
 import { computeMetrics, insights, type Insight, type Metrics } from "@/lib/founder";
@@ -68,6 +68,7 @@ function FounderPage() {
   const ref = useRefData();
   const products = useProducts();
   const sales = useSales(400);
+  const saleCosts = useSaleCosts();
   const bills = useBills();
   const payments = usePayments();
   const expenses = useExpenses(isOwner);
@@ -106,8 +107,13 @@ function FounderPage() {
       targetMargin,
       today: new Date().toISOString().slice(0, 10),
       typeName,
+      saleCosts: (saleCosts.data ?? []).map((c) => ({
+        cost_date: c.cost_date,
+        amount: Number(c.amount),
+      })),
     });
   }, [
+    saleCosts.data,
     ref.data,
     products.data,
     sales.data,
@@ -549,6 +555,7 @@ function PnlTable({ m }: { m: Metrics }) {
   const rows: [string, (x: Metrics["byMonth"][number]) => number, boolean?][] = [
     ["Revenue", (x) => x.revenue, true],
     ["Cost of goods", (x) => -x.cogs],
+    ["Selling costs (courier, printing…)", (x) => -x.sell],
     ["Gross profit", (x) => x.gross, true],
     ["Expenses", (x) => -x.opex],
     ["Net profit", (x) => x.net, true],

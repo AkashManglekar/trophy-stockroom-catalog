@@ -1005,6 +1005,45 @@ export type Database = {
         }
         Relationships: []
       }
+      sale_costs: {
+        Row: {
+          amount: number
+          category: string
+          cost_date: string
+          created_at: string
+          created_by_email: string | null
+          doc_id: string
+          doc_kind: string
+          id: string
+          remark: string | null
+          source: string
+        }
+        Insert: {
+          amount: number
+          category: string
+          cost_date: string
+          created_at?: string
+          created_by_email?: string | null
+          doc_id: string
+          doc_kind?: string
+          id?: string
+          remark?: string | null
+          source: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          cost_date?: string
+          created_at?: string
+          created_by_email?: string | null
+          doc_id?: string
+          doc_kind?: string
+          id?: string
+          remark?: string | null
+          source?: string
+        }
+        Relationships: []
+      }
       sales_lines: {
         Row: {
           amount: number | null
@@ -1799,6 +1838,16 @@ export type Database = {
       reject_bill: {
         Args: { p_id: string; p_note: string }
         Returns: undefined
+      }
+      set_sale_costs: {
+        Args: {
+          p_costs: Json
+          p_date: string
+          p_doc: string
+          p_kind: string
+          p_source: string
+        }
+        Returns: number
       }
       remember_zoho_item: {
         Args: { p_item: string; p_product: string }

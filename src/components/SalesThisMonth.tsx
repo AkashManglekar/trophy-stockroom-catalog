@@ -30,10 +30,13 @@ export function SalesThisMonth({
   sales,
   products,
   showMargin,
+  costs = [],
 }: {
   sales: Line[];
   products: Product[];
   showMargin: boolean;
+  /** courier, printing… paid to complete sales */
+  costs?: { cost_date: string; amount: number }[];
 }) {
   const d = useMemo(() => {
     const now = new Date();
@@ -108,6 +111,9 @@ export function SalesThisMonth({
         }
       }
     }
+    const extra = costs
+      .filter((c) => c.cost_date.slice(0, 7) === thisM)
+      .reduce((a, c) => a + Number(c.amount ?? 0), 0);
     return {
       revenue,
       prevRev,
@@ -119,7 +125,8 @@ export function SalesThisMonth({
       avg: docs.size ? revenue / docs.size : null,
       customers: cust.size,
       units,
-      margin: linkedRev > 0 ? ((linkedRev - cost) / linkedRev) * 100 : null,
+      margin: linkedRev > 0 ? ((linkedRev - cost - extra) / linkedRev) * 100 : null,
+      extra,
       daily: daily.map((x) => ({ ...x, Sales: Math.round(x.Sales) })),
       items: [...items.values()].sort((a, b) => b.rev - a.rev).slice(0, 6),
       customersTop: [...cust.values()].sort((a, b) => b.rev - a.rev).slice(0, 5),
@@ -129,7 +136,7 @@ export function SalesThisMonth({
       unlinked,
       monthName: now.toLocaleString("en-IN", { month: "long" }),
     };
-  }, [sales, products]);
+  }, [sales, products, costs]);
 
   return (
     <Card>
@@ -169,7 +176,11 @@ export function SalesThisMonth({
           <Stat
             label="Margin on stock items"
             value={d.margin != null ? `${d.margin.toFixed(0)}%` : "—"}
-            sub="at landed cost"
+            sub={
+              d.extra > 0.5
+                ? `at landed cost, after ${inr(Math.round(d.extra))} courier & other costs`
+                : "at landed cost"
+            }
           />
         )}
         <Stat

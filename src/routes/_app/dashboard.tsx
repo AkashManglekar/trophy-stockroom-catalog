@@ -13,6 +13,7 @@ import {
   useSales,
   useVendors,
   pendingDetails,
+  useSaleCosts,
 } from "@/lib/data";
 import { billMoney, vendorBusiness } from "@/lib/finance";
 import { Card, CardTitle, Code, Empty, PageHead } from "@/components/kit";
@@ -50,6 +51,7 @@ function Dashboard() {
   const bills = useBills();
   const payments = usePayments();
   const sales = useSales(400);
+  const saleCosts = useSaleCosts();
   const quotes = useQuotes();
   const reviews = useReviews();
   const vendors = useVendors();
@@ -309,7 +311,15 @@ function Dashboard() {
       <OrderNext products={activeProducts} families={fam} ref_={ref.data} sold30={d.soldQty} />
 
       <QualifyNotice />
-      <SalesThisMonth sales={(sales.data ?? []) as never} products={activeProducts} showMargin />
+      <SalesThisMonth
+        sales={(sales.data ?? []) as never}
+        products={activeProducts}
+        showMargin
+        costs={(saleCosts.data ?? []).map((c) => ({
+          cost_date: c.cost_date,
+          amount: Number(c.amount),
+        }))}
+      />
 
       <Card>
         <CardTitle>Sales vs purchases · last 6 months</CardTitle>

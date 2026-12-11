@@ -6,7 +6,17 @@ import { Ban, FileUp, Pencil, RefreshCw, Send, ShoppingCart } from "lucide-react
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { inr, type SaleLine } from "@/lib/domain";
-import { errMsg, useInvalidate, useProducts, useQualifications, useSales } from "@/lib/data";
+import {
+  costKey,
+  errMsg,
+  useInvalidate,
+  useProducts,
+  useQualifications,
+  useSaleCosts,
+  useSales,
+  type SaleCost,
+} from "@/lib/data";
+import { costRowsFrom } from "@/components/SaleCosts";
 import { parseSalesRows } from "@/lib/sales";
 import {
   cancelSale,
@@ -78,6 +88,12 @@ function SalesPage() {
     mSales.reduce((a, s) => a + Number(s.amount ?? 0), 0) -
     mReturns.reduce((a, s) => a + Number(s.amount ?? 0), 0);
   const quals = useQualifications();
+  const saleCosts = useSaleCosts();
+  const costsBy = useMemo(() => {
+    const m = new Map<string, SaleCost[]>();
+    for (const c of saleCosts.data ?? []) m.set(costKey(c), [...(m.get(costKey(c)) ?? []), c]);
+    return m;
+  }, [saleCosts.data]);
   const toReview = (quals.data ?? []).filter((q) =>
     ["pending", "changed"].includes(q.status),
   ).length;
@@ -397,6 +413,17 @@ function SalesPage() {
                           {d.recorded_by ? `recorded by ${d.recorded_by.split("@")[0]}` : ""}
                         </span>
                       )}
+                      {(costsBy.get(costKey(d)) ?? []).length > 0 && (
+                        <span className="wrap-any text-xs text-muted-foreground">
+                          Costs:{" "}
+                          {(costsBy.get(costKey(d)) ?? [])
+                            .map(
+                              (c) =>
+                                `${c.category} ${inr(Number(c.amount))}${c.remark ? ` (${c.remark})` : ""}`,
+                            )
+                            .join(" · ")}
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                       <span className="text-right text-sm tabular-nums">
@@ -431,6 +458,7 @@ function SalesPage() {
                               const byId = new Map((products.data ?? []).map((p) => [p.id, p]));
                               setSelling(false);
                               setEditing({
+                                costs: costRowsFrom(costsBy.get(costKey(d)) ?? []),
                                 docId: d.doc_id,
                                 date: String(d.doc_date ?? ""),
                                 customer: d.customer ?? "",

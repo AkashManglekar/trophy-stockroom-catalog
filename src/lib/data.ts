@@ -298,6 +298,25 @@ export const useZohoLines = () =>
   });
 
 /** Physical counts (for the "already reduced?" check). */
+export type SaleCost = Tables<"sale_costs">;
+/** Costs paid to complete sales (courier, printing…), last ~400 days. Key: source|kind|doc. */
+export const useSaleCosts = () =>
+  useQuery({
+    queryKey: ["sales", "costs"],
+    staleTime: STALE,
+    queryFn: async () =>
+      all<SaleCost>(
+        supabase
+          .from("sale_costs")
+          .select("*")
+          .gte("cost_date", new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10))
+          .order("created_at")
+          .range(0, 4999),
+      ),
+  });
+export const costKey = (c: { source: string; doc_kind: string; doc_id: string }) =>
+  `${c.source}|${c.doc_kind}|${c.doc_id}`;
+
 export const useCountAdjustments = () =>
   useQuery({
     queryKey: ["adjustments", "counts"],

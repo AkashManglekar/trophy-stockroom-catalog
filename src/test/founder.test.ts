@@ -68,6 +68,27 @@ describe("founder metrics", () => {
     expect(Math.round(m.netMargin!)).toBe(11);
     expect(m.invoices).toBe(2);
   });
+  it("courier, printing and other sale costs come off gross profit", () => {
+    const m2 = computeMetrics({
+      months,
+      sales,
+      products,
+      series: stockSeries(products, moves, months),
+      expenses: [],
+      purchases: 0,
+      payables: 0,
+      targetMargin: 45,
+      today: "2026-12-10",
+      typeName: (p) => p.type,
+      saleCosts: [
+        { cost_date: "2026-12-02", amount: 300 },
+        { cost_date: "2025-01-01", amount: 999 },
+      ],
+    });
+    expect(m2.sellCosts).toBe(300);
+    expect(m2.gross).toBe(2200);
+    expect(m2.byMonth[1]!.sell).toBe(300);
+  });
   it("ratios", () => {
     // stock at cost: open a=60×100+b=100×50=11000, Nov 10000, Dec 9000 → avg 10000
     expect(m.avgInventory).toBe(10000);

@@ -1027,6 +1027,13 @@ export const pushSaleToZoho = createServerFn({ method: "POST" })
       ],
       "app",
     );
+    // Its costs (courier, printing…) follow it to the Zoho invoice.
+    await db
+      .from("sale_costs")
+      .update({ source: "zoho", doc_id: doc.doc_no })
+      .eq("source", "app")
+      .eq("doc_kind", "invoice")
+      .eq("doc_id", data.docId);
     return { docNo: doc.doc_no, inZoho: true, units };
   });
 
@@ -1103,6 +1110,7 @@ export const cancelSale = createServerFn({ method: "POST" })
         ],
         "app",
       );
+      await dropCosts(db, "app", data.docId);
       return { units };
     }
     const { data: rows } = await db
@@ -1121,8 +1129,19 @@ export const cancelSale = createServerFn({ method: "POST" })
     await zsend(c, "POST", `/invoices/${zid}/status/void`);
     const j = await zget<{ invoice?: Record<string, unknown> }>(c, `/invoices/${zid}`, {});
     const units = await applyDocs(db, [docFrom("invoice", j.invoice!, zid)], "zoho");
+    await dropCosts(db, "zoho", data.docId);
     return { units };
   });
+
+/** A cancelled sale has no costs of its own any more. */
+async function dropCosts(db: Db, source: string, docId: string) {
+  await db
+    .from("sale_costs")
+    .delete()
+    .eq("source", source)
+    .eq("doc_kind", "invoice")
+    .eq("doc_id", docId);
+}
 
 /** Create (or link) the Zoho Books items for products — SKU = product code, selling and purchase
  *  rate, HSN and GST — so invoices and bills in Zoho use the same items. */

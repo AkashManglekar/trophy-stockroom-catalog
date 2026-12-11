@@ -40,6 +40,8 @@ export type Inputs = {
   targetMargin: number; // % gross margin aimed for (settings)
   today: string; // YYYY-MM-DD
   typeName: (p: Prod) => string;
+  /** courier, printing… paid to complete sales (count against gross profit) */
+  saleCosts?: { cost_date: string; amount: number }[];
 };
 
 const ym = (d: string) => d.slice(0, 7);
@@ -99,7 +101,13 @@ export function computeMetrics(i: Inputs) {
   const exp = expensesByMonth(i.expenses, i.months);
   const opexM = exp.total;
   const opex = sum(opexM);
-  const grossM = i.months.map((_, k) => rev[k]! - cogsM[k]!);
+  const sellM = z();
+  for (const c of i.saleCosts ?? []) {
+    const k = i.months.indexOf(ym(c.cost_date));
+    if (k >= 0) sellM[k]! += Number(c.amount ?? 0);
+  }
+  const sellCosts = sum(sellM);
+  const grossM = i.months.map((_, k) => rev[k]! - cogsM[k]! - sellM[k]!);
   const netM = i.months.map((_, k) => grossM[k]! - opexM[k]!);
   const gross = sum(grossM);
   const net = sum(netM);
@@ -216,6 +224,7 @@ export function computeMetrics(i: Inputs) {
     revenueStock,
     revenueOther,
     cogs: cogsTotal,
+    sellCosts,
     cogsEstimated: revenueOther > 0,
     gross,
     grossMargin,
@@ -232,6 +241,7 @@ export function computeMetrics(i: Inputs) {
       m,
       revenue: rev[k]!,
       cogs: cogsM[k]!,
+      sell: sellM[k]!,
       gross: grossM[k]!,
       opex: opexM[k]!,
       net: netM[k]!,
