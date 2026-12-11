@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { Fragment } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Archive,
   ArchiveRestore,
-  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Eye,
   EyeOff,
@@ -142,6 +144,7 @@ function ProductsPage() {
         ...patch,
       }),
       replace: true,
+      resetScroll: false, // opening a product must not jump the page to the top
     });
   const ref = useRefData();
   const products = useProducts();
@@ -371,6 +374,29 @@ function ProductsPage() {
       ? togglePick(g.key)
       : set({ sel: g.items.find((x) => x.p.id === sel?.id)?.p.id ?? g.items[0]!.p.id });
   const pickedGroups = groups.filter((g) => picked.has(g.key));
+  const selIdx = sel ? groups.findIndex((g) => g.items.some((x) => x.p.id === sel.id)) : -1;
+  const step = (d: number) => {
+    const g = groups[selIdx + d];
+    if (g) set({ sel: g.items[0]!.p.id });
+  };
+  const panel =
+    sel && !picking && ref.data ? (
+      <ProductPanel
+        key={sel.id}
+        p={sel}
+        siblings={siblings}
+        allSizes={allSizes}
+        clashes={clashes.get(sel.id) ?? []}
+        tab={panelTab}
+        setTab={setPanelTab}
+        onPick={(id) => set({ sel: id })}
+        ref_={ref.data}
+        photos={photoMap.get(sel.id) ?? []}
+        onClose={() => set({ sel: undefined })}
+        onPrev={selIdx > 0 ? () => step(-1) : undefined}
+        onNext={selIdx >= 0 && selIdx < groups.length - 1 ? () => step(1) : undefined}
+      />
+    ) : null;
   const endPicking = () => {
     setPicked(new Set());
     setPicking(false);
@@ -610,8 +636,37 @@ function ProductsPage() {
             </button>
           )}
           <Pill>stock value {inr(Math.round(stockValue))}</Pill>
-          {low ? <Pill tone="warn">{low} at or below reorder</Pill> : null}
-          {noPhoto ? <Pill>{noPhoto} without photos</Pill> : null}
+          {low ? (
+            <button
+              aria-pressed={search.stock === "low"}
+              onClick={() => set({ stock: search.stock === "low" ? undefined : "low" })}
+            >
+              <Pill
+                tone="warn"
+                className={cn(
+                  "cursor-pointer underline-offset-2 hover:underline",
+                  search.stock === "low" && "ring-2 ring-warning",
+                )}
+              >
+                {low} at or below reorder
+              </Pill>
+            </button>
+          ) : null}
+          {noPhoto ? (
+            <button
+              aria-pressed={search.photo === "without"}
+              onClick={() => set({ photo: search.photo === "without" ? undefined : "without" })}
+            >
+              <Pill
+                className={cn(
+                  "cursor-pointer underline-offset-2 hover:underline",
+                  search.photo === "without" && "ring-2 ring-primary",
+                )}
+              >
+                {noPhoto} without photos
+              </Pill>
+            </button>
+          ) : null}
           {savedDrafts ? (
             <Link to="/products/new" search={{}}>
               <Pill tone="info" className="cursor-pointer underline-offset-2 hover:underline">
@@ -705,12 +760,7 @@ function ProductsPage() {
           </button>
         </div>
       </div>
-      <div
-        className={cn(
-          "grid items-start gap-5",
-          sel && "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]",
-        )}
-      >
+      <div className="grid items-start gap-5">
         <div className="min-w-0">
           {!rows.length ? (
             <Empty>
@@ -719,96 +769,100 @@ function ProductsPage() {
                 : "No products yet. Receive your first bill to create codes."}
             </Empty>
           ) : grid ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+            /* Dense flow: the details open full-width under the clicked card's row, and the
+               cards after it fill the rest of that row — the page never jumps. */
+            <div className="grid grid-flow-row-dense grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
               {groups.map((g) => {
                 const url = urls[g.photo];
                 const on = g.items.some((x) => x.p.id === sel?.id);
                 const isPicked = picked.has(g.key);
                 return (
-                  <button
-                    key={g.key}
-                    onClick={() => open(g)}
-                    aria-pressed={picking ? isPicked : undefined}
-                    aria-label={picking ? `Select ${g.code}` : undefined}
-                    className={cn(
-                      "card-lift relative grid min-w-0 overflow-hidden text-left",
-                      g.pend.length > 0 && "outline-2 outline-dashed outline-warning",
-                      on && !picking && "ring-2 ring-accent",
-                      isPicked && "ring-4 ring-primary",
-                    )}
-                  >
-                    {picking && (
-                      <span
-                        className={cn(
-                          "absolute left-2 top-2 z-10 grid size-6 place-items-center rounded-md border-2 bg-card",
-                          isPicked && "border-primary bg-primary text-primary-foreground",
-                        )}
-                      >
-                        {isPicked && <Check className="size-4" />}
-                      </span>
-                    )}
-                    {url ? (
-                      <span className="relative block">
-                        <img
-                          src={url}
-                          alt=""
-                          loading="lazy"
-                          className="aspect-square w-full bg-white object-contain"
-                        />
-                        <BrandMark size="xs" />
-                      </span>
-                    ) : (
-                      <span className="grid aspect-square place-items-center bg-muted text-xs text-muted-foreground">
-                        <span className="code-tag">{g.code}</span>no photo
-                      </span>
-                    )}
-                    <span className="grid min-w-0 gap-1 p-3 text-[12.5px]">
-                      <Code>{g.code}</Code>
-                      {g.vcodes.length > 0 && (
-                        <span className="wrap-any text-[11.5px] text-muted-foreground">
-                          Vendor code{" "}
-                          <b className="text-foreground">{g.vcodes.slice(0, 2).join(", ")}</b>
-                          {g.vcodes.length > 2 ? ` +${g.vcodes.length - 2}` : ""}
+                  <Fragment key={g.key}>
+                    <button
+                      onClick={() => open(g)}
+                      aria-pressed={picking ? isPicked : undefined}
+                      aria-label={picking ? `Select ${g.code}` : undefined}
+                      className={cn(
+                        "card-lift relative grid min-w-0 overflow-hidden text-left",
+                        g.pend.length > 0 && "outline-2 outline-dashed outline-warning",
+                        on && !picking && "ring-2 ring-accent",
+                        isPicked && "ring-4 ring-primary",
+                      )}
+                    >
+                      {picking && (
+                        <span
+                          className={cn(
+                            "absolute left-2 top-2 z-10 grid size-6 place-items-center rounded-md border-2 bg-card",
+                            isPicked && "border-primary bg-primary text-primary-foreground",
+                          )}
+                        >
+                          {isPicked && <Check className="size-4" />}
                         </span>
                       )}
-                      {g.name && <strong className="wrap-any">{g.name}</strong>}
-                      <span className="text-muted-foreground">
-                        {inr(g.items[0]!.p.mrp)}
-                        {g.sizes[0] ? ` · ${g.sizes[0]}` : ""} · stock {g.stock}
+                      {url ? (
+                        <span className="relative block">
+                          <img
+                            src={url}
+                            alt=""
+                            loading="lazy"
+                            className="aspect-square w-full bg-white object-contain"
+                          />
+                          <BrandMark size="xs" />
+                        </span>
+                      ) : (
+                        <span className="grid aspect-square place-items-center bg-muted text-xs text-muted-foreground">
+                          <span className="code-tag">{g.code}</span>no photo
+                        </span>
+                      )}
+                      <span className="grid min-w-0 gap-1 p-3 text-[12.5px]">
+                        <Code>{g.code}</Code>
+                        {g.vcodes.length > 0 && (
+                          <span className="wrap-any text-[11.5px] text-muted-foreground">
+                            Vendor code{" "}
+                            <b className="text-foreground">{g.vcodes.slice(0, 2).join(", ")}</b>
+                            {g.vcodes.length > 2 ? ` +${g.vcodes.length - 2}` : ""}
+                          </span>
+                        )}
+                        {g.name && <strong className="wrap-any">{g.name}</strong>}
+                        <span className="text-muted-foreground">
+                          {inr(g.items[0]!.p.mrp)}
+                          {g.sizes[0] ? ` · ${g.sizes[0]}` : ""} · stock {g.stock}
+                        </span>
+                        {g.items.length > 1 && (
+                          <Pill tone="info" className="w-fit">
+                            {g.items.length} {g.byColour ? "variants" : "sizes"}
+                          </Pill>
+                        )}
+                        {g.attn.includes("name") && (
+                          <Pill tone="warn" className="w-fit">
+                            name needed
+                          </Pill>
+                        )}
+                        {g.dup && (
+                          <Pill tone="bad" className="w-fit">
+                            duplicate?
+                          </Pill>
+                        )}
+                        {g.listed && (
+                          <Pill tone="info" className="w-fit">
+                            not stocked
+                          </Pill>
+                        )}
+                        {g.pend.length > 0 && (
+                          <Pill tone="warn" className="w-fit">
+                            details pending · {g.pend.join(", ")}
+                          </Pill>
+                        )}
+                        {g.sample && <Pill className="w-fit">sample</Pill>}
+                        {g.internal && (
+                          <Pill className="w-fit">
+                            <EyeOff className="size-3" /> internal
+                          </Pill>
+                        )}
                       </span>
-                      {g.items.length > 1 && (
-                        <Pill tone="info" className="w-fit">
-                          {g.items.length} {g.byColour ? "variants" : "sizes"}
-                        </Pill>
-                      )}
-                      {g.attn.includes("name") && (
-                        <Pill tone="warn" className="w-fit">
-                          name needed
-                        </Pill>
-                      )}
-                      {g.dup && (
-                        <Pill tone="bad" className="w-fit">
-                          duplicate?
-                        </Pill>
-                      )}
-                      {g.listed && (
-                        <Pill tone="info" className="w-fit">
-                          not stocked
-                        </Pill>
-                      )}
-                      {g.pend.length > 0 && (
-                        <Pill tone="warn" className="w-fit">
-                          details pending · {g.pend.join(", ")}
-                        </Pill>
-                      )}
-                      {g.sample && <Pill className="w-fit">sample</Pill>}
-                      {g.internal && (
-                        <Pill className="w-fit">
-                          <EyeOff className="size-3" /> internal
-                        </Pill>
-                      )}
-                    </span>
-                  </button>
+                    </button>
+                    {on && panel && <div className="col-span-full min-w-0">{panel}</div>}
+                  </Fragment>
                 );
               })}
             </div>
@@ -832,73 +886,81 @@ function ProductsPage() {
                     const statuses = [...new Set(g.items.map((x) => x.p.status))];
                     const isPicked = picked.has(g.key);
                     return (
-                      <tr
-                        key={g.key}
-                        onClick={() => open(g)}
-                        className={cn(
-                          "cursor-pointer border-t hover:bg-muted/60",
-                          g.pend.length > 0 && "border-l-4 border-l-warning",
-                          on && !picking && "bg-accent/10",
-                          isPicked && "bg-primary/10",
+                      <Fragment key={g.key}>
+                        <tr
+                          onClick={() => open(g)}
+                          className={cn(
+                            "cursor-pointer border-t hover:bg-muted/60",
+                            g.pend.length > 0 && "border-l-4 border-l-warning",
+                            on && !picking && "bg-accent/10",
+                            isPicked && "bg-primary/10",
+                          )}
+                        >
+                          <td className="p-2">
+                            {picking && (
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${g.code}`}
+                                className="mr-2 size-4 align-middle"
+                                checked={isPicked}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={() => togglePick(g.key)}
+                              />
+                            )}
+                            <Thumb url={urls[g.photo]} label={g.code} />
+                          </td>
+                          <td className="p-2.5">
+                            <Code>{g.code}</Code>
+                            {g.vcodes.length > 0 && (
+                              <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                                {g.vcodes.slice(0, 2).join(", ")}
+                                {g.vcodes.length > 2 ? ` +${g.vcodes.length - 2}` : ""}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-2.5">
+                            {g.name || g.typeName}{" "}
+                            {g.attn.includes("name") && <Pill tone="warn">name needed</Pill>}
+                            {g.internal && <Pill className="ml-1">internal</Pill>}
+                            {g.pend.length > 0 && (
+                              <Pill tone="warn" className="ml-1">
+                                details pending
+                              </Pill>
+                            )}
+                          </td>
+                          <td className="hidden p-2.5 text-xs sm:table-cell">
+                            {g.sizes[0] || "—"}
+                            {g.items.length > 1 && (
+                              <Pill tone="info" className="ml-1.5">
+                                {g.items.length} {g.byColour ? "variants" : "sizes"}
+                              </Pill>
+                            )}
+                          </td>
+                          <td className="p-2.5 text-right tabular-nums">
+                            {g.stock}
+                            {g.attn.includes("low stock") && (
+                              <Pill tone="warn" className="ml-1">
+                                low
+                              </Pill>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap p-2.5 text-right tabular-nums">
+                            {inr(g.items[0]!.p.mrp)}
+                          </td>
+                          <td className="hidden p-2.5 md:table-cell">
+                            {statuses.map((st) => (
+                              <StatusPill key={st} s={st} />
+                            ))}
+                          </td>
+                        </tr>
+                        {on && panel && (
+                          <tr>
+                            <td colSpan={7} className="bg-muted/40 p-2 sm:p-3">
+                              {panel}
+                            </td>
+                          </tr>
                         )}
-                      >
-                        <td className="p-2">
-                          {picking && (
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${g.code}`}
-                              className="mr-2 size-4 align-middle"
-                              checked={isPicked}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={() => togglePick(g.key)}
-                            />
-                          )}
-                          <Thumb url={urls[g.photo]} label={g.code} />
-                        </td>
-                        <td className="p-2.5">
-                          <Code>{g.code}</Code>
-                          {g.vcodes.length > 0 && (
-                            <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                              {g.vcodes.slice(0, 2).join(", ")}
-                              {g.vcodes.length > 2 ? ` +${g.vcodes.length - 2}` : ""}
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-2.5">
-                          {g.name || g.typeName}{" "}
-                          {g.attn.includes("name") && <Pill tone="warn">name needed</Pill>}
-                          {g.internal && <Pill className="ml-1">internal</Pill>}
-                          {g.pend.length > 0 && (
-                            <Pill tone="warn" className="ml-1">
-                              details pending
-                            </Pill>
-                          )}
-                        </td>
-                        <td className="hidden p-2.5 text-xs sm:table-cell">
-                          {g.sizes[0] || "—"}
-                          {g.items.length > 1 && (
-                            <Pill tone="info" className="ml-1.5">
-                              {g.items.length} {g.byColour ? "variants" : "sizes"}
-                            </Pill>
-                          )}
-                        </td>
-                        <td className="p-2.5 text-right tabular-nums">
-                          {g.stock}
-                          {g.attn.includes("low stock") && (
-                            <Pill tone="warn" className="ml-1">
-                              low
-                            </Pill>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap p-2.5 text-right tabular-nums">
-                          {inr(g.items[0]!.p.mrp)}
-                        </td>
-                        <td className="hidden p-2.5 md:table-cell">
-                          {statuses.map((st) => (
-                            <StatusPill key={st} s={st} />
-                          ))}
-                        </td>
-                      </tr>
+                      </Fragment>
                     );
                   })}
                 </tbody>
@@ -914,21 +976,8 @@ function ProductsPage() {
             />
           )}
         </div>
-        {sel && !picking && (
-          <ProductPanel
-            key={sel.id}
-            p={sel}
-            siblings={siblings}
-            allSizes={allSizes}
-            clashes={clashes.get(sel.id) ?? []}
-            tab={panelTab}
-            setTab={setPanelTab}
-            onPick={(id) => set({ sel: id })}
-            ref_={ref.data}
-            photos={photoMap.get(sel.id) ?? []}
-            onClose={() => set({ sel: undefined })}
-          />
-        )}
+        {/* Selected product hidden by the current filters: show it above the list. */}
+        {panel && selIdx < 0 && <div className="order-first">{panel}</div>}
       </div>
     </>
   );
@@ -1020,6 +1069,8 @@ function ProductPanel({
   ref_,
   photos,
   onClose,
+  onPrev,
+  onNext,
 }: {
   p: Product;
   siblings: Product[];
@@ -1033,8 +1084,19 @@ function ProductPanel({
   ref_: RefData;
   photos: Photo[];
   onClose: () => void;
+  onPrev?: (() => void) | undefined;
+  onNext?: (() => void) | undefined;
 }) {
   const { canContribute, canEdit, canPublish, isOwner } = useAuth();
+  const box = useRef<HTMLElement>(null);
+  // Opened from a card low on the screen: bring the details up just enough to start reading.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    if (top > window.innerHeight * 0.75)
+      window.scrollBy({ top: top - window.innerHeight * 0.3, behavior: "smooth" });
+  }, []);
   const families = useFamilies();
   const vendors = useVendors();
   const vcodes = useVendorCodes();
@@ -1216,11 +1278,8 @@ function ProductPanel({
   const shared = (photos[0] as SharedPhoto | undefined)?.shared_from;
   return (
     <aside
-      className="panel fixed inset-0 z-40 grid content-start gap-4 overflow-y-auto p-4 lg:sticky lg:inset-auto lg:top-20 lg:z-0 lg:max-h-[calc(100dvh-6rem)] lg:p-5"
-      style={{
-        paddingTop: "max(1rem, env(safe-area-inset-top))",
-        paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))",
-      }}
+      ref={box}
+      className="panel grid min-w-0 content-start gap-4 p-4 ring-2 ring-accent/50 lg:p-5"
       aria-label="Product detail"
     >
       <div className="flex items-start justify-between gap-3">
@@ -1259,13 +1318,35 @@ function ProductPanel({
           </Button>
           <Button
             size="icon"
+            variant="outline"
+            className="rounded-full"
+            title="Previous product"
+            aria-label="Previous product"
+            disabled={!onPrev}
+            onClick={onPrev}
+          >
+            <ChevronLeft className="size-4" />
+          </Button>
+          <Button
+            size="icon"
+            variant="outline"
+            className="rounded-full"
+            title="Next product"
+            aria-label="Next product"
+            disabled={!onNext}
+            onClick={onNext}
+          >
+            <ChevronRight className="size-4" />
+          </Button>
+          <Button
+            size="icon"
             variant="ghost"
             className="rounded-full"
             title="Close"
+            aria-label="Close"
             onClick={onClose}
           >
-            <ArrowLeft className="size-4 lg:hidden" />
-            <X className="hidden size-4 lg:block" />
+            <X className="size-4" />
           </Button>
         </div>
       </div>
