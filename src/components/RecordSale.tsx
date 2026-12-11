@@ -4,22 +4,24 @@ import { Plus, Trash2 } from "lucide-react";
 import { inr, num, today, type Product } from "@/lib/domain";
 import { errMsg, useInvalidate } from "@/lib/data";
 import { recordSale, updateSale } from "@/lib/zoho-sync.functions";
-import { Card, CardTitle, Code, Field, Notice, Pill, TextInput } from "@/components/kit";
+import { Card, CardTitle, Code, Field, Notice, Pill, Select, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { GST_RATES } from "@/lib/gst";
 
-type Line = { id: string; q: string; productId: string; qty: string; price: string };
-/** A sale kept here, opened for correction. Prices include GST. */
+/** gst: "" = the product's own GST %. */
+type Line = { id: string; q: string; productId: string; qty: string; price: string; gst: string };
+/** A sale kept here, opened for correction. Prices include GST (at the line's GST %). */
 export type SaleEdit = {
   docId: string;
   date: string;
   customer: string;
   phone: string;
   note: string;
-  lines: { productId: string; qty: number; price: number }[];
+  lines: { productId: string; qty: number; price: number; gst?: number }[];
 };
 const uid = () => Math.random().toString(36).slice(2, 9);
-const blank = (): Line => ({ id: uid(), q: "", productId: "", qty: "1", price: "" });
+const blank = (): Line => ({ id: uid(), q: "", productId: "", qty: "1", price: "", gst: "" });
 
 /**
  * Sell from the stockroom: products, quantity, price and customer. Stock comes off at once; with
@@ -61,6 +63,7 @@ export function RecordSale({
             productId: l.productId,
             qty: String(l.qty),
             price: String(Math.round(l.price * 100) / 100),
+            gst: l.gst != null && l.gst !== Number(p?.gst ?? 18) ? String(l.gst) : "",
           };
         })
       : [
@@ -80,6 +83,8 @@ export function RecordSale({
   const [business, setBusiness] = useState(false);
   const [date, setDate] = useState(edit?.date ?? today());
   const [note, setNote] = useState(edit?.note ?? "");
+  /** Prices typed include GST (default) or are before GST. */
+  const [incl, setIncl] = useState(true);
   // Units this sale already took out: available again while correcting it.
   const already = useMemo(() => {
     const m = new Map<string, number>();
@@ -99,7 +104,7 @@ export function RecordSale({
     upd(id, {
       q: text,
       productId: p?.id ?? "",
-      ...(p ? { price: p.mrp != null ? String(p.mrp) : "" } : {}),
+      ...(p ? { price: p.mrp != null ? String(p.mrp) : "", gst: "" } : {}),
     });
   };
 
@@ -107,22 +112,25 @@ export function RecordSale({
     const p = l.productId ? byId.get(l.productId) : undefined;
     const qty = num(l.qty);
     const price = num(l.price);
-    const gst = Number(p?.gst ?? 0);
-    const total = qty != null && price != null ? qty * price : 0;
+    const ownGst = Number(p?.gst ?? 18);
+    const typedGst = l.gst.trim() === "" ? null : num(l.gst);
+    const gst = typedGst ?? ownGst;
+    // Everything below is kept including GST, whichever way the price was typed.
+    const each = price == null ? null : incl ? price : price * (1 + gst / 100);
+    const total = qty != null && each != null ? qty * each : 0;
     const problem = !p
       ? "pick a product"
       : qty == null || qty <= 0 || !Number.isInteger(qty)
         ? "whole quantity"
         : price == null || price < 0
           ? "price"
-          : "";
+          : typedGst != null && (typedGst < 0 || typedGst > 40)
+            ? "GST between 0 and 40%"
+            : "";
     const short = p && qty != null && qty > p.stock + (already.get(p.id) ?? 0);
     const belowFloor =
-      p &&
-      price != null &&
-      p.floor_price != null &&
-      price / (1 + gst / 100) < Number(p.floor_price);
-    return { l, p, qty, price, gst, total, problem, short, belowFloor };
+      p && each != null && p.floor_price != null && each / (1 + gst / 100) < Number(p.floor_price);
+    return { l, p, qty, price, gst, ownGst, typedGst, total, problem, short, belowFloor };
   });
   const filled = rows.filter((r) => r.l.productId || r.l.q.trim());
   const total = filled.reduce((a, r) => a + r.total, 0);
@@ -142,10 +150,12 @@ export function RecordSale({
             customer: customer.trim() || "Walk-in customer",
             phone: phone.trim() || undefined,
             note: note.trim() || undefined,
+            incl,
             lines: filled.map((x) => ({
               productId: x.l.productId,
               qty: x.qty ?? 0,
               price: x.price ?? 0,
+              gst: x.gst,
             })),
           },
         });
@@ -168,10 +178,12 @@ export function RecordSale({
           gstin: business ? gstin.trim().toUpperCase() || undefined : undefined,
           note: note.trim() || undefined,
           zoho: toZoho,
+          incl,
           lines: filled.map((x) => ({
             productId: x.l.productId,
             qty: x.qty ?? 0,
             price: x.price ?? 0,
+            gst: x.gst,
           })),
         },
       });
@@ -249,11 +261,19 @@ export function RecordSale({
         </Field>
       )}
 
+      <label className="flex w-fit items-center gap-2 text-sm">
+        <input type="checkbox" checked={incl} onChange={(e) => setIncl(e.target.checked)} />
+        Prices include GST
+        <span className="text-xs text-muted-foreground">
+          {incl ? "— what the customer pays" : "— GST is added on top"}
+        </span>
+      </label>
+
       <div className="grid gap-2">
-        {rows.map(({ l, p, total: t, problem, short, belowFloor }, i) => (
+        {rows.map(({ l, p, total: t, problem, short, belowFloor, ownGst }, i) => (
           <div
             key={l.id}
-            className="grid gap-2 rounded-xl border p-2.5 sm:grid-cols-[minmax(0,1fr)_80px_120px_110px_36px] sm:items-end"
+            className="grid gap-2 rounded-xl border p-2.5 sm:grid-cols-[minmax(0,1fr)_70px_120px_100px_110px_36px] sm:items-end"
           >
             <Field label={`Product ${i + 1}`}>
               <TextInput
@@ -271,16 +291,30 @@ export function RecordSale({
                 onChange={(e) => upd(l.id, { qty: e.target.value })}
               />
             </Field>
-            <Field label="Price each (incl. GST)">
+            <Field label={incl ? "Price each (incl. GST)" : "Price each (before GST)"}>
               <TextInput
                 inputMode="decimal"
                 value={l.price}
                 onChange={(e) => upd(l.id, { price: e.target.value })}
               />
             </Field>
+            <Field label="GST % (optional)">
+              <Select
+                aria-label={`GST for product ${i + 1}`}
+                value={l.gst}
+                onChange={(e) => upd(l.id, { gst: e.target.value })}
+              >
+                <option value="">{p ? `${ownGst}% (product)` : "Product's"}</option>
+                {GST_RATES.map((r) => (
+                  <option key={r} value={String(r)}>
+                    {r}%
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <div className="grid gap-0.5 pb-1 text-right text-sm tabular-nums">
               <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                Line total
+                Total incl. GST
               </span>
               <b>{inr(t)}</b>
             </div>
@@ -295,12 +329,12 @@ export function RecordSale({
               <Trash2 className="size-4" />
             </Button>
             {(p || problem) && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:col-span-5">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:col-span-6">
                 {p && (
                   <>
                     <Code>{p.code}</Code>
                     <span>
-                      {p.stock} in stock · MRP {inr(p.mrp)} · GST {Number(p.gst ?? 0)}%
+                      {p.stock} in stock · MRP {inr(p.mrp)} · GST {ownGst}%
                     </span>
                   </>
                 )}

@@ -29,6 +29,8 @@ type Doc = {
     qty: number;
     rate: number;
     amount: number;
+    /** GST % on this line, when known */
+    gst?: number | null;
   }[];
 };
 export type SyncResult = {
@@ -159,6 +161,7 @@ type ZLine = {
   quantity?: number;
   rate?: number;
   item_total?: number;
+  tax_percentage?: number | string;
 };
 
 async function fetchDocs(c: Cfg, kind: "invoice" | "credit", since: string) {
@@ -196,6 +199,7 @@ function docFrom(kind: "invoice" | "credit", d: Record<string, unknown>, id: str
     qty: Number(l.quantity ?? 0),
     rate: Number(l.rate ?? 0),
     amount: Number(l.item_total ?? 0),
+    gst: l.tax_percentage != null && l.tax_percentage !== "" ? Number(l.tax_percentage) : null,
   }));
   const no = String(d[kind === "invoice" ? "invoice_number" : "creditnote_number"] ?? id);
   return {
@@ -527,8 +531,11 @@ export type SaleInput = {
   email?: string | undefined;
   gstin?: string | undefined;
   note?: string | undefined;
-  /** price = selling price per unit including GST (what the customer pays). */
-  lines: { productId: string; qty: number; price: number }[];
+  /** price = selling price per unit, including GST unless `incl` is false.
+   *  gst = GST % for the line; blank = the product's GST. */
+  lines: { productId: string; qty: number; price: number; gst?: number | undefined }[];
+  /** false = prices are before GST. Default true (what the customer pays). */
+  incl?: boolean | undefined;
   /** false = keep it here only, even when Zoho is connected. */
   zoho?: boolean | undefined;
 };
@@ -771,9 +778,18 @@ async function customerIdFor(c: Cfg, inp: SaleInput, pos: string): Promise<strin
 async function zohoInvoice(c: Cfg, db: Db, inp: SaleInput, lines: SellLine[]) {
   const pos = stateOfGstin(inp.gstin) ?? (await companyState(db));
   const customer_id = await customerIdFor(c, inp, pos);
+  const intra = pos === (await companyState(db));
   const line_items = [];
-  for (const l of lines)
-    line_items.push({ item_id: await itemIdFor(c, db, l), quantity: l.qty, rate: l.rate });
+  for (const l of lines) {
+    const t = await taxIds(c, l.gst).catch(() => ({ intra: undefined, inter: undefined }));
+    const tax_id = intra ? t.intra : t.inter;
+    line_items.push({
+      item_id: await itemIdFor(c, db, l),
+      quantity: l.qty,
+      rate: l.rate,
+      ...(tax_id ? { tax_id } : {}),
+    });
+  }
   const j = await zsend<{ invoice?: Record<string, unknown> }>(c, "POST", "/invoices", {
     customer_id,
     date: inp.date,
@@ -832,6 +848,7 @@ function localDoc(no: string, inp: SaleInput, lines: SellLine[], status = "sent"
       qty: l.qty,
       rate: l.rate,
       amount: r2(l.rate * l.qty),
+      gst: l.gst,
     })),
   };
 }
@@ -872,6 +889,16 @@ async function sellLines(db: Db, rows: { productId: string; qty: number; rate: n
   });
 }
 
+/** Rates before GST from what was typed: the line's GST % (or the product's), prices with or
+ *  without GST. */
+function priced(base: SellLine[], rows: SaleInput["lines"], incl: boolean | undefined) {
+  return base.map((b, i) => {
+    const r = rows[i]!;
+    const g = r.gst != null && Number.isFinite(r.gst) && r.gst >= 0 && r.gst <= 40 ? r.gst : b.gst;
+    return { ...b, gst: g, rate: r2(incl === false ? r.price : r.price / (1 + g / 100)) };
+  });
+}
+
 export const recordSale = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: SaleInput) => d)
@@ -889,7 +916,7 @@ export const recordSale = createServerFn({ method: "POST" })
       db,
       rows.map((l) => ({ productId: l.productId, qty: l.qty, rate: 0 })),
     );
-    const lines = base.map((b, i) => ({ ...b, rate: r2(rows[i]!.price / (1 + b.gst / 100)) }));
+    const lines = priced(base, rows, data.incl);
     const extra = {
       recorded_by: email,
       phone: inp.phone?.trim() || null,
@@ -954,14 +981,16 @@ export const pushSaleToZoho = createServerFn({ method: "POST" })
       note: first.note ?? undefined,
       lines: [],
     };
-    const lines = await sellLines(
-      db,
-      rows.map((r) => ({
-        productId: r.product_id!,
-        qty: Number(r.qty),
-        rate: Number(r.rate ?? 0),
-      })),
-    );
+    const lines = (
+      await sellLines(
+        db,
+        rows.map((r) => ({
+          productId: r.product_id!,
+          qty: Number(r.qty),
+          rate: Number(r.rate ?? 0),
+        })),
+      )
+    ).map((l, i) => (rows[i]!.gst != null ? { ...l, gst: Number(rows[i]!.gst) } : l));
     const { doc, zohoId } = await zohoInvoice(c, db, inp, lines);
     // Take the Zoho invoice's stock first, then give back the local copy's: net zero, one sale.
     const units = await applyDocs(
@@ -1017,7 +1046,7 @@ export const updateSale = createServerFn({ method: "POST" })
       db,
       rows.map((l) => ({ productId: l.productId, qty: l.qty, rate: 0 })),
     );
-    const lines = base.map((b, i) => ({ ...b, rate: r2(rows[i]!.price / (1 + b.gst / 100)) }));
+    const lines = priced(base, rows, data.incl);
     const first = old[0]!;
     const units = await applyDocs(
       db,

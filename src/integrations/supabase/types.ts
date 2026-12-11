@@ -1016,6 +1016,7 @@ export type Database = {
           doc_kind: string
           doc_no: string | null
           doc_status: string | null
+          gst: number | null
           id: string
           item_name: string | null
           line_key: string
@@ -1045,6 +1046,7 @@ export type Database = {
           doc_kind: string
           doc_no?: string | null
           doc_status?: string | null
+          gst?: number | null
           id?: string
           item_name?: string | null
           line_key: string
@@ -1073,6 +1075,7 @@ export type Database = {
           doc_kind?: string
           doc_no?: string | null
           doc_status?: string | null
+          gst?: number | null
           id?: string
           item_name?: string | null
           line_key?: string

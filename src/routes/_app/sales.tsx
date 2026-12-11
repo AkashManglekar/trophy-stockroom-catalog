@@ -407,7 +407,8 @@ function SalesPage() {
                                   qty: Number(r.qty),
                                   price:
                                     Number(r.rate ?? 0) *
-                                    (1 + Number(byId.get(r.product_id!)?.gst ?? 18) / 100),
+                                    (1 + Number(r.gst ?? byId.get(r.product_id!)?.gst ?? 18) / 100),
+                                  gst: Number(r.gst ?? byId.get(r.product_id!)?.gst ?? 18),
                                 })),
                             });
                             window.scrollTo({ top: 0, behavior: "smooth" });
