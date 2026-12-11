@@ -1771,10 +1771,6 @@ export type Database = {
       }
       next_vendor_code: { Args: Record<PropertyKey, never>; Returns: string }
       owner_email: { Args: Record<PropertyKey, never>; Returns: string }
-      remember_zoho_item: {
-        Args: { p_item: string; p_product: string }
-        Returns: undefined
-      }
       qualify_sale_doc: {
         Args: {
           p_doc: string
@@ -1802,6 +1798,10 @@ export type Database = {
       refresh_review_status: { Args: { p_line: string }; Returns: undefined }
       reject_bill: {
         Args: { p_id: string; p_note: string }
+        Returns: undefined
+      }
+      remember_zoho_item: {
+        Args: { p_item: string; p_product: string }
         Returns: undefined
       }
       rename_family: {
