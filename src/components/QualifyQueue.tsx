@@ -21,6 +21,8 @@ import {
   mismatch,
   type DraftLine,
   type Part,
+  fillFromSale,
+  nearbySales,
 } from "@/lib/qualify";
 import { Card, CardTitle, Code, Field, Pill, Select, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
@@ -298,6 +300,7 @@ function DocEditor({
               date: doc.date,
               customer: doc.customer,
               productIds: lines.flatMap((l) => l.parts.map((p) => p.productId)).filter(Boolean),
+              lines: lines.map((l) => ({ qty: l.qty, amount: l.amount })),
             },
             appLines as never,
           ).slice(0, 3),
@@ -323,16 +326,19 @@ function DocEditor({
   const setPart = (i: number, k: number, patch: Partial<Part>) =>
     setLine(i, (l) => ({ ...l, parts: l.parts.map((p, j) => (j === k ? { ...p, ...patch } : p)) }));
 
+  const others = useMemo(
+    () =>
+      credit
+        ? []
+        : nearbySales(doc.date, appLines as never).filter(
+            (x) => !candidates.some((c) => c.docId === x.docId),
+          ),
+    [credit, doc.date, appLines, candidates],
+  );
   function chooseLink(id: string | null) {
     setLink(id);
     if (!id) return;
-    const prods = new Set(appLines.filter((a) => a.doc_id === id).map((a) => a.product_id ?? ""));
-    setLines((ls) =>
-      ls.map((l) => ({
-        ...l,
-        parts: l.parts.map((p) => (prods.has(p.productId) ? { ...p, stockMode: "already" } : p)),
-      })),
-    );
+    setLines((ls) => fillFromSale(ls, appLines.filter((a) => a.doc_id === id) as never));
   }
 
   async function save(excludeAll = false) {
@@ -392,7 +398,7 @@ function DocEditor({
         <b className="tabular-nums">{inr(Math.round(total(doc)))} before GST</b>
       </div>
 
-      {candidates.length > 0 && (
+      {!credit && (candidates.length > 0 || others.length > 0 || link) && (
         <div className="grid gap-1.5 rounded-lg bg-muted/60 p-2.5 text-sm">
           <b className="flex items-center gap-1.5">
             <Link2 className="size-4" /> Recorded here already?
@@ -407,6 +413,27 @@ function DocEditor({
               Same sale as <Code>{c.docId}</Code> · {c.date} · {c.customer} · {c.units} units
             </label>
           ))}
+          {(others.length > 0 || (link && !candidates.some((c) => c.docId === link))) && (
+            <label className="flex flex-wrap items-center gap-2">
+              <span>Another sale recorded here:</span>
+              <select
+                aria-label="Another sale recorded here"
+                className="h-8 max-w-full rounded-lg border bg-card px-2 text-sm"
+                value={link && !candidates.some((c) => c.docId === link) ? link : ""}
+                onChange={(e) => chooseLink(e.target.value || null)}
+              >
+                <option value="">Pick a sale…</option>
+                {link &&
+                  !candidates.some((c) => c.docId === link) &&
+                  !others.some((o) => o.docId === link) && <option value={link}>{link}</option>}
+                {others.map((o) => (
+                  <option key={o.docId} value={o.docId}>
+                    {o.docId} · {o.date} · {o.customer} · {o.units} units · {inr(o.amount)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {link && (
             <span className="text-xs text-muted-foreground">
               {link} stops counting on its own (no double sales); its stock stays reduced, so

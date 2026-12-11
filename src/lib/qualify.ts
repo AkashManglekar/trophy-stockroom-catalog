@@ -94,7 +94,10 @@ type AppLine = {
   product_id: string | null;
   qty: number;
   customer: string | null;
+  amount?: number | null;
 };
+const sameLine = (a: { qty: number; amount: number }, b: AppLine) =>
+  Number(b.qty) === Number(a.qty) && Math.abs(Number(b.amount ?? NaN) - a.amount) < 1;
 
 const days = (a: string, b: string) =>
   Math.abs(Date.parse(`${a.slice(0, 10)}T00:00:00Z`) - Date.parse(`${b.slice(0, 10)}T00:00:00Z`)) /
@@ -146,7 +149,13 @@ export function hintsFor(
 
 /** Sales recorded here that are probably this invoice: close in date, same customer or products. */
 export function linkCandidates(
-  doc: { date: string; customer: string; productIds: string[] },
+  doc: {
+    date: string;
+    customer: string;
+    productIds: string[];
+    /** invoice lines: same quantity + amount on a sale here is a strong match */
+    lines?: { qty: number; amount: number }[];
+  },
   appLines: AppLine[],
 ): { docId: string; date: string; customer: string; units: number; score: number }[] {
   const byDoc = new Map<string, AppLine[]>();
@@ -169,14 +178,75 @@ export function linkCandidates(
     if (!d || days(d, doc.date) > 14) continue;
     const sameCustomer = [...words(ls[0]!.customer ?? "")].some((w) => cw.has(w));
     const sameProducts = ls.some((l) => l.product_id && doc.productIds.includes(l.product_id));
-    if (!sameCustomer && !sameProducts) continue;
+    const docLines = doc.lines ?? [];
+    const lineHits = docLines.filter((dl) => ls.some((l) => sameLine(dl, l))).length;
+    if (!sameCustomer && !sameProducts && !lineHits) continue;
     out.push({
       docId,
       date: d,
       customer: ls[0]!.customer ?? "",
       units: ls.reduce((a, l) => a + Number(l.qty), 0),
-      score: (sameCustomer ? 2 : 0) + (sameProducts ? 2 : 0) - days(d, doc.date) / 14,
+      score:
+        (sameCustomer ? 2 : 0) +
+        (sameProducts ? 2 : 0) +
+        (docLines.length ? (3 * lineHits) / docLines.length : 0) -
+        days(d, doc.date) / 14,
     });
   }
   return out.sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Linking to a sale recorded here: an invoice line with the same quantity and amount as a line of
+ * that sale takes its product (stock already reduced). Other parts whose product is on the sale
+ * are marked "already reduced".
+ */
+export function fillFromSale(lines: DraftLine[], sale: AppLine[]): DraftLine[] {
+  const used = new Set<number>();
+  const prods = new Set(sale.map((a) => a.product_id ?? ""));
+  return lines.map((l) => {
+    if (l.exclude) return l;
+    const k = sale.findIndex(
+      (a, i) => !used.has(i) && a.product_id && sameLine({ qty: l.qty, amount: l.amount }, a),
+    );
+    if (k >= 0) {
+      used.add(k);
+      return {
+        ...l,
+        parts: [
+          {
+            partId: l.parts[0]?.partId,
+            productId: sale[k]!.product_id!,
+            qty: String(l.qty),
+            amount: String(r2(l.amount)),
+            stockMode: "already",
+          },
+        ],
+      };
+    }
+    return {
+      ...l,
+      parts: l.parts.map((p) => (prods.has(p.productId) ? { ...p, stockMode: "already" } : p)),
+    };
+  });
+}
+
+/** Sales recorded here near an invoice's date, nearest first — for picking a link by hand. */
+export function nearbySales(
+  date: string,
+  appLines: AppLine[],
+  withinDays = 60,
+): { docId: string; date: string; customer: string; units: number; amount: number }[] {
+  const byDoc = new Map<string, AppLine[]>();
+  for (const a of appLines) byDoc.set(a.doc_id, [...(byDoc.get(a.doc_id) ?? []), a]);
+  return [...byDoc.entries()]
+    .map(([docId, ls]) => ({
+      docId,
+      date: ls[0]!.doc_date ?? "",
+      customer: ls[0]!.customer ?? "",
+      units: ls.reduce((a, l) => a + Number(l.qty), 0),
+      amount: r2(ls.reduce((a, l) => a + Number(l.amount ?? 0), 0)),
+    }))
+    .filter((x) => x.date && days(x.date, date) <= withinDays)
+    .sort((a, b) => days(a.date, date) - days(b.date, date));
 }
