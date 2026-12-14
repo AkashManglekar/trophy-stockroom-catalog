@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment } from "react";
+import { OutStamp } from "@/components/OutOfStock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -55,6 +56,7 @@ import {
   useVendorCodes,
   useSources,
   useVendors,
+  useLikes,
 } from "@/lib/data";
 import { designNameProblem, sizeLabel } from "@/lib/naming";
 import { pricePayload } from "@/lib/pricing";
@@ -103,6 +105,7 @@ const SORTS = [
   ["name", "Name A–Z"],
   ["price-asc", "Price: low to high"],
   ["price-desc", "Price: high to low"],
+  ["liked", "Most liked"],
   ["stock-desc", "Most stock"],
   ["stock-asc", "Least stock"],
   ["new", "Newest first"],
@@ -161,6 +164,7 @@ function ProductsPage() {
   const productDrafts = useProductDrafts(canContribute);
   const [bulk, setBulk] = useState(false);
   const families = useFamilies();
+  const likes = useLikes();
   const vendors = useVendors();
   const photoMap = usePhotoMap();
   const [qLocal, setQLocal] = useState(search.q ?? "");
@@ -296,6 +300,8 @@ function ProductsPage() {
           minP: prices.length ? Math.min(...prices) : null,
           maxP: prices.length ? Math.max(...prices) : null,
           stock: items.reduce((a, x) => a + x.p.stock, 0),
+          outSizes: items.filter((x) => x.p.stock <= 0).length,
+          likes: likes.data?.get(fam?.code ?? items[0]!.p.code) ?? 0,
           photo: withPhoto ? (photoMap.get(withPhoto.p.id)?.[0]?.path ?? "") : "",
           attn: [...new Set(items.flatMap((x) => x.attn))],
           pend: [...new Set(items.flatMap((x) => x.pend))],
@@ -327,6 +333,8 @@ function ProductsPage() {
             return (a.minP ?? Infinity) - (b.minP ?? Infinity) || byCode;
           case "price-desc":
             return (b.minP ?? -Infinity) - (a.minP ?? -Infinity) || byCode;
+          case "liked":
+            return b.likes - a.likes || byCode;
           case "stock-desc":
             return b.stock - a.stock || byCode;
           case "stock-asc":
@@ -808,10 +816,12 @@ function ProductsPage() {
                             className="aspect-square w-full bg-white object-contain"
                           />
                           <BrandMark size="xs" />
+                          {g.stock <= 0 && <OutStamp size="sm" />}
                         </span>
                       ) : (
-                        <span className="grid aspect-square place-items-center bg-muted text-xs text-muted-foreground">
+                        <span className="relative grid aspect-square place-items-center bg-muted text-xs text-muted-foreground">
                           <span className="code-tag">{g.code}</span>no photo
+                          {g.stock <= 0 && <OutStamp size="sm" />}
                         </span>
                       )}
                       <span className="grid min-w-0 gap-1 p-3 text-[12.5px]">
@@ -832,6 +842,16 @@ function ProductsPage() {
                           <Pill tone="info" className="w-fit">
                             {g.items.length} {g.byColour ? "variants" : "sizes"}
                           </Pill>
+                        )}
+                        {g.stock > 0 && g.outSizes > 0 && (
+                          <Pill tone="bad" className="w-fit">
+                            {g.outSizes} {g.outSizes === 1 ? "size" : "sizes"} out of stock
+                          </Pill>
+                        )}
+                        {g.likes > 0 && (
+                          <span className="text-[11.5px] font-semibold text-[#E11D48]">
+                            ♥ {g.likes} {g.likes === 1 ? "like" : "likes"} on the catalogue
+                          </span>
                         )}
                         {g.attn.includes("name") && (
                           <Pill tone="warn" className="w-fit">

@@ -11,6 +11,8 @@ export type CartLine = {
   /** null = contact for price. */
   price: number | null;
   qty: number;
+  /** out of stock when added: can be ordered, takes longer */
+  out?: boolean;
 };
 
 const KEY = "sportagon-quote-v1";
@@ -94,7 +96,10 @@ export function QuoteCart({ phoneE164 }: { phoneE164: string }) {
   const message = (ref?: string) =>
     [
       `Hi Sportagon, I'd like a quote${ref ? ` (ref ${ref})` : ""}:`,
-      ...cart.lines.map((l) => `• ${l.code} ${l.name}${l.size ? ` (${l.size})` : ""} × ${l.qty}`),
+      ...cart.lines.map(
+        (l) =>
+          `• ${l.code} ${l.name}${l.size ? ` (${l.size})` : ""} × ${l.qty}${l.out ? " — out of stock, OK to order" : ""}`,
+      ),
       f.organisation ? `For: ${f.organisation}` : "",
       f.needed_by ? `Needed by: ${f.needed_by}` : "",
       f.notes ? `Notes: ${f.notes}` : "",
@@ -204,6 +209,11 @@ export function QuoteCart({ phoneE164 }: { phoneE164: string }) {
                               <span className="font-normal text-muted-foreground"> · {l.size}</span>
                             ) : null}
                           </p>
+                          {l.out && (
+                            <p className="text-[11.5px] font-semibold text-[#C8102E]">
+                              Out of stock — can be ordered, delivery takes longer
+                            </p>
+                          )}
                         </div>
                         <button
                           className="p-1 text-muted-foreground hover:text-destructive"

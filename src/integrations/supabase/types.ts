@@ -267,6 +267,12 @@ export type Database = {
           },
         ]
       }
+      catalogue_likes: {
+        Row: { code: string; created_at: string; visitor: string }
+        Insert: { code: string; created_at?: string; visitor: string }
+        Update: { code?: string; created_at?: string; visitor?: string }
+        Relationships: []
+      }
       code_counters: {
         Row: {
           next_no: number

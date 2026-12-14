@@ -12,6 +12,8 @@ export type CatalogueVariant = {
   /** null = "Contact for price" (customised, or not priced yet). */
   price: number | null;
   sku: string;
+  /** false = none on the shelf right now (can still be ordered; takes longer). */
+  inStock: boolean;
 };
 export type CatalogueItem = {
   /** Design code, shared by all sizes. */
@@ -32,6 +34,8 @@ export type CatalogueItem = {
   addedAt: string;
   /** Cached photo addresses (full size). Add `?w=t` for the small copy. */
   photos: string[];
+  /** Some size is on the shelf right now. */
+  inStock: boolean;
 };
 export type CatalogueData = { items: CatalogueItem[]; updatedAt: string };
 
@@ -64,6 +68,7 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
           photo: v.photo ? `/media/${v.photo}` : null,
           price: v.price == null ? null : Number(v.price),
           sku: String(v.sku ?? ""),
+          inStock: (v as { in_stock?: unknown }).in_stock !== false,
         }));
         const prices = variants
           .map((v) => v.price)
@@ -80,6 +85,7 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
           material: r.material && r.material !== "Not applicable" ? String(r.material) : "",
           addedAt: String(r.added_at ?? ""),
           photos: (r.photos ?? []).filter(Boolean).map((p) => `/media/${p}`),
+          inStock: variants.some((v) => v.inStock),
         };
       }),
       updatedAt: new Date().toISOString(),
@@ -88,3 +94,33 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
     return out;
   },
 );
+
+/** Public: a visitor likes (or un-likes) a design. One like per browser per design. */
+export const likeDesign = createServerFn({ method: "POST" })
+  .validator((d: { code: string; visitor: string; on: boolean }) => d)
+  .handler(async ({ data }): Promise<{ ok: boolean }> => {
+    const code = String(data.code ?? "").trim().slice(0, 40);
+    const visitor = String(data.visitor ?? "").trim();
+    if (!/^[A-Za-z0-9.-]{2,40}$/.test(code)) return { ok: false };
+    if (!/^[0-9a-f-]{20,40}$/i.test(visitor)) return { ok: false };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.on) {
+      const { data: fam } = await supabaseAdmin
+        .from("design_families")
+        .select("id")
+        .eq("code", code)
+        .eq("internal", false)
+        .maybeSingle();
+      if (!fam) return { ok: false };
+      const { error } = await supabaseAdmin
+        .from("catalogue_likes")
+        .upsert({ code, visitor }, { onConflict: "code,visitor", ignoreDuplicates: true });
+      return { ok: !error };
+    }
+    const { error } = await supabaseAdmin
+      .from("catalogue_likes")
+      .delete()
+      .eq("code", code)
+      .eq("visitor", visitor);
+    return { ok: !error };
+  });

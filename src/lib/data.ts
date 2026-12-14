@@ -298,6 +298,21 @@ export const useZohoLines = () =>
   });
 
 /** Physical counts (for the "already reduced?" check). */
+/** Likes from catalogue visitors, per design code. */
+export const useLikes = () =>
+  useQuery({
+    queryKey: ["catalogue-likes"],
+    staleTime: STALE,
+    queryFn: async () => {
+      const rows = await all<{ code: string }>(
+        supabase.from("catalogue_likes").select("code").range(0, 19999),
+      );
+      const m = new Map<string, number>();
+      for (const r of rows) m.set(r.code, (m.get(r.code) ?? 0) + 1);
+      return m;
+    },
+  });
+
 export type SaleCost = Tables<"sale_costs">;
 /** Costs paid to complete sales (courier, printing…), last ~400 days. Key: source|kind|doc. */
 export const useSaleCosts = () =>

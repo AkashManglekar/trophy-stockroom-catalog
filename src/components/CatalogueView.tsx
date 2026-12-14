@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe,
+  Heart,
   Mail,
   MessageCircle,
   Phone,
@@ -11,12 +12,47 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { CatalogueData, CatalogueItem } from "@/lib/catalogue.functions";
+import { likeDesign, type CatalogueData, type CatalogueItem } from "@/lib/catalogue.functions";
+import { OUT_NOTE, OutStamp } from "@/components/OutOfStock";
 import { cn } from "@/lib/utils";
 import { QuoteCart, useQuoteCart } from "@/components/QuoteCart";
 import { LOGO_BLUE, LOGO_MARK, LOGO_WHITE } from "@/lib/domain";
 import { BrandMark } from "@/components/BrandMark";
 import { swatchOf, variantAxes } from "@/lib/variants";
+/** Hearts kept in this browser; each like/unlike is counted on the server (one per browser). */
+const LIKES_KEY = "sgn-likes";
+const VISITOR_KEY = "sgn-visitor";
+function useLikes() {
+  const [liked, setLiked] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    try {
+      setLiked(new Set(JSON.parse(localStorage.getItem(LIKES_KEY) ?? "[]") as string[]));
+    } catch {
+      /* private mode */
+    }
+  }, []);
+  const toggle = (code: string) => {
+    const on = !liked.has(code);
+    const next = new Set(liked);
+    if (on) next.add(code);
+    else next.delete(code);
+    setLiked(next);
+    let visitor = "";
+    try {
+      localStorage.setItem(LIKES_KEY, JSON.stringify([...next]));
+      visitor = localStorage.getItem(VISITOR_KEY) ?? "";
+      if (!visitor) {
+        visitor = crypto.randomUUID();
+        localStorage.setItem(VISITOR_KEY, visitor);
+      }
+    } catch {
+      visitor = visitor || crypto.randomUUID();
+    }
+    void likeDesign({ data: { code, visitor, on } }).catch(() => undefined);
+  };
+  return { liked, toggle };
+}
+
 const PRICE_BANDS = [
   { k: "", label: "Any price" },
   { k: "u500", label: "Under ₹500", lo: 0, hi: 499.99 },
@@ -92,6 +128,7 @@ const priceText = (n: number | null) => (n == null ? "Contact for price" : inr(n
 
 /** The public trophy catalogue page body (used on catalogue.sportagon.in and /catalogue). */
 export function CatalogueView({ data }: { data: CatalogueData }) {
+  const likes = useLikes();
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const { q, g } = f;
   const upd = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }));
@@ -279,7 +316,13 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
         ) : (
           <div className="grid grid-cols-1 gap-3 min-[341px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
             {list.map((it) => (
-              <ItemCard key={it.code} it={it} onOpen={(i, size) => setLb({ item: it, i, size })} />
+              <ItemCard
+                key={it.code}
+                it={it}
+                onOpen={(i, size) => setLb({ item: it, i, size })}
+                liked={likes.liked.has(it.code)}
+                onLike={() => likes.toggle(it.code)}
+              />
             ))}
           </div>
         )}
@@ -372,9 +415,13 @@ export function CatalogueView({ data }: { data: CatalogueData }) {
 function ItemCard({
   it,
   onOpen,
+  liked,
+  onLike,
 }: {
   it: CatalogueItem;
   onOpen: (i: number, size: number) => void;
+  liked: boolean;
+  onLike: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [idx, setIdx] = useState(0);
@@ -382,6 +429,22 @@ function ItemCard({
   const cart = useQuoteCart();
   const v = it.variants[size];
   const inCart = v ? (cart.lines.find((l) => l.sku === v.sku)?.qty ?? 0) : 0;
+  const out = v ? !v.inStock : !it.inStock;
+  const heart = (
+    <button
+      type="button"
+      onClick={onLike}
+      aria-pressed={liked}
+      aria-label={liked ? `Unlike ${it.code}` : `Like ${it.code}`}
+      title={liked ? "You like this" : "Like"}
+      className={cn(
+        "absolute left-2 top-2 z-[3] grid size-9 place-items-center rounded-full border bg-white/90 shadow-sm transition-transform active:scale-90",
+        liked ? "border-[#E11D48]/40 text-[#E11D48]" : "text-[#0B1B3F]/70 hover:text-[#E11D48]",
+      )}
+    >
+      <Heart className={cn("size-[18px]", liked && "fill-current")} />
+    </button>
+  );
   const step = (d: number) =>
     track.current?.scrollBy({ left: d * track.current.clientWidth, behavior: "smooth" });
   // Picking a colour or size shows that variant's own photo when it has one.
@@ -419,6 +482,8 @@ function ItemCard({
             ))}
           </div>
           <BrandMark size="sm" />
+          {out && <OutStamp />}
+          {heart}
           {it.photos.length > 1 && (
             <>
               <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-[#0B1B3F]/75 px-2 py-0.5 text-[11px] font-bold text-white">
@@ -453,9 +518,11 @@ function ItemCard({
           )}
         </div>
       ) : (
-        <div className="grid aspect-square place-items-center content-center gap-1 border-b bg-muted p-4 text-center text-xs text-muted-foreground">
+        <div className="relative grid aspect-square place-items-center content-center gap-1 border-b bg-muted p-4 text-center text-xs text-muted-foreground">
           <img src={LOGO_MARK} alt="" loading="lazy" className="mx-auto size-10 opacity-30" />
           Photo coming soon
+          {out && <OutStamp />}
+          {heart}
         </div>
       )}
       <div className="grid min-w-0 gap-1.5 p-3 sm:p-4">
@@ -481,6 +548,11 @@ function ItemCard({
           )}
         </div>
         <SizePicker it={it} sel={size} onSel={pick} />
+        {out && (
+          <p className="text-[12px] font-semibold text-[#C8102E]">
+            {v?.label ? `${v.label} is ` : ""}out of stock right now. {OUT_NOTE}.
+          </p>
+        )}
         {usefulDescription(it) && (
           <p className="wrap-any line-clamp-3 text-[12.5px] text-muted-foreground sm:text-[13px]">
             {it.description}
@@ -496,6 +568,7 @@ function ItemCard({
                 name: it.name || it.code,
                 size: v.label,
                 price: v.price,
+                out: !v.inStock,
               })
             }
             className={cn(
@@ -557,8 +630,9 @@ function SizePicker({
   const byColour = ax.colours.length > 1;
   const sizes = byColour ? ax.sizes : vs.map((v) => v.label);
   const many = !byColour && sizes.length > 6;
-  const chip = (on: boolean, dim: boolean) =>
+  const chip = (on: boolean, dim: boolean, out = false) =>
     cn(
+      out && !on && "border-dashed border-[#C8102E]/60 text-[#C8102E]",
       "min-w-9 rounded-md border px-2 py-0.5 text-center text-[11.5px] font-semibold tabular-nums transition-colors",
       on
         ? dark
@@ -573,16 +647,24 @@ function SizePicker({
     <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Size">
       {byColour
         ? ax.sizes.map((s) => {
-            const exists = ax.find(s, cur.colour) >= 0;
+            const at = ax.find(s, cur.colour);
+            const exists = at >= 0;
+            const gone = exists && vs[at]?.inStock === false;
             return (
               <button
                 key={s || "one"}
                 type="button"
                 role="radio"
                 aria-checked={cur.size === s}
-                title={exists ? s : `${s} — not in ${cur.colour}`}
+                title={
+                  !exists
+                    ? `${s} — not in ${cur.colour}`
+                    : gone
+                      ? `${s} — out of stock, can be ordered`
+                      : s
+                }
                 onClick={() => onSel(ax.choose(sel, { size: s }))}
-                className={chip(cur.size === s, !exists)}
+                className={chip(cur.size === s, !exists, gone)}
               >
                 {s || "One size"}
               </button>
@@ -598,7 +680,8 @@ function SizePicker({
                 onSel(i);
                 setOpen(false);
               }}
-              className={chip(i === sel, false)}
+              title={v.inStock ? v.label : `${v.label} — out of stock, can be ordered`}
+              className={chip(i === sel, false, !v.inStock)}
             >
               {v.label}
             </button>
@@ -733,6 +816,7 @@ function Lightbox({
           ))}
         </div>
         <BrandMark size="md" className="bottom-3 right-3" />
+        {(item.variants[size] ? !item.variants[size].inStock : !item.inStock) && <OutStamp />}
         {item.photos.length > 1 && (
           <>
             <button

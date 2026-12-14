@@ -5,7 +5,7 @@ import { ArrowLeft, Copy, MessageCircle, Phone, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { inr, type QuoteRequest } from "@/lib/domain";
-import { useInvalidate, useQuotes } from "@/lib/data";
+import { useInvalidate, useProducts, useQuotes } from "@/lib/data";
 import type { QuoteItem } from "@/lib/quote.functions";
 import { Empty, Field, PageHead, Pill, Select, TextArea } from "@/components/kit";
 import { Button } from "@/components/ui/button";
@@ -144,6 +144,8 @@ function EnquiriesPage() {
 }
 
 function EnquiryPanel({ q, onClose }: { q: QuoteRequest; onClose: () => void }) {
+  const products = useProducts();
+  const stockOf = (sku: string) => products.data?.find((p) => p.code === sku)?.stock;
   const { canContribute, email } = useAuth();
   const inv = useInvalidate();
   const items = itemsOf(q);
@@ -250,6 +252,19 @@ function EnquiryPanel({ q, onClose }: { q: QuoteRequest; onClose: () => void }) 
             <span className="wrap-any min-w-0 flex-1">
               {i.name}
               {i.size ? ` · ${i.size}` : ""}
+              {(() => {
+                const st = stockOf(i.sku);
+                if (st == null) return null;
+                return st >= i.qty ? (
+                  <Pill tone="ok" className="ml-1.5">
+                    {st} in stock
+                  </Pill>
+                ) : (
+                  <Pill tone="bad" className="ml-1.5">
+                    {st > 0 ? `only ${st} in stock` : "out of stock"} — order, longer delivery
+                  </Pill>
+                );
+              })()}
             </span>
             <span className="tabular-nums">
               {i.price == null ? (
