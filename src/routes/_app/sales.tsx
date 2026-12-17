@@ -2,10 +2,20 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Ban, FileUp, Pencil, RefreshCw, Send, ShoppingCart } from "lucide-react";
+import {
+  Ban,
+  CheckCircle2,
+  ChevronDown,
+  FileUp,
+  Hourglass,
+  Pencil,
+  RefreshCw,
+  Send,
+  ShoppingCart,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { inr, type SaleLine } from "@/lib/domain";
+import { inr, today, type Product, type SaleLine } from "@/lib/domain";
 import {
   costKey,
   errMsg,
@@ -20,6 +30,7 @@ import { costRowsFrom } from "@/components/SaleCosts";
 import { parseSalesRows } from "@/lib/sales";
 import {
   cancelSale,
+  confirmHeldSale,
   connectZoho,
   disconnectZoho,
   pushSaleToZoho,
@@ -80,7 +91,7 @@ function SalesPage() {
   );
 
   const lines = (sales.data ?? []).filter((s) => Number(s.qty) !== 0);
-  const live = lines.filter((s) => !["draft", "void"].includes(s.doc_status ?? ""));
+  const live = lines.filter((s) => !["draft", "void", "hold"].includes(s.doc_status ?? ""));
   const thisMonth = new Date().toISOString().slice(0, 7);
   const mSales = live.filter((s) => s.doc_kind === "invoice" && month(s.doc_date) === thisMonth);
   const mReturns = live.filter((s) => s.doc_kind === "credit" && month(s.doc_date) === thisMonth);
@@ -119,6 +130,47 @@ function SalesPage() {
         String(b[0]!.updated_at).localeCompare(String(a[0]!.updated_at)),
     );
   }, [shown]);
+  const held = docs.filter((ls) => ls[0]!.doc_status === "hold");
+  const done = docs.filter((ls) => ls[0]!.doc_status !== "hold");
+  const heldValue = (sales.data ?? [])
+    .filter((s) => s.doc_status === "hold" && Number(s.qty) > 0)
+    .reduce((a, s) => a + Number(s.amount ?? 0), 0);
+  const heldCount = new Set(
+    (sales.data ?? [])
+      .filter((s) => s.doc_status === "hold" && Number(s.qty) > 0)
+      .map((s) => s.doc_id),
+  ).size;
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (k: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  function startEdit(d: SaleLine, ls: SaleLine[]) {
+    const byId = new Map((products.data ?? []).map((p) => [p.id, p]));
+    setSelling(false);
+    setEditing({
+      hold: d.doc_status === "hold",
+      costs: costRowsFrom(costsBy.get(costKey(d)) ?? []),
+      docId: d.doc_id,
+      date: String(d.doc_date ?? ""),
+      customer: d.customer ?? "",
+      phone: d.customer_phone ?? "",
+      note: d.note ?? "",
+      lines: ls
+        .filter((r) => r.product_id && Number(r.qty) > 0)
+        .map((r) => ({
+          productId: r.product_id!,
+          qty: Number(r.qty),
+          price:
+            Number(r.rate ?? 0) * (1 + Number(r.gst ?? byId.get(r.product_id!)?.gst ?? 18) / 100),
+          gst: Number(r.gst ?? byId.get(r.product_id!)?.gst ?? 18),
+        })),
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   const customers = useMemo(
     () =>
       [...new Set((sales.data ?? []).map((s) => (s.customer ?? "").trim()).filter(Boolean))].sort(),
@@ -253,9 +305,19 @@ function SalesPage() {
         />
       )}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <Tile k="Sales this month" v={inr(Math.round(revenue))} sub="before GST, net of returns" />
         <Tile k="Units sold this month" v={String(mSales.reduce((a, s) => a + Number(s.qty), 0))} />
+        <Tile
+          k="On hold"
+          v={heldCount ? inr(Math.round(heldValue)) : "—"}
+          sub={
+            heldCount
+              ? `${heldCount} order${heldCount === 1 ? "" : "s"} · stock set aside, not counted`
+              : "No orders on hold"
+          }
+          warn={heldCount > 0}
+        />
         <Tile
           k="Last sync"
           v={
@@ -325,6 +387,77 @@ function SalesPage() {
       )}
       {search.tab === "zoho" && canPublish && st?.source === "app" && <CataloguePush />}
 
+      {search.tab !== "zoho" && held.length > 0 && (
+        <Card className="border-warning">
+          <CardTitle>
+            <span className="inline-flex items-center gap-2">
+              <Hourglass className="size-4 text-warning" /> On hold — waiting for payment
+            </span>
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Stock is set aside for these orders so they can't be sold twice. They count as sales
+            only after you confirm them.
+          </p>
+          <ul className="grid gap-2">
+            {held.map((ls) => (
+              <SaleRow
+                key={`${ls[0]!.source}|${ls[0]!.doc_id}`}
+                ls={ls}
+                open={open.has(`${ls[0]!.source}|${ls[0]!.doc_id}`)}
+                onToggle={() => toggle(`${ls[0]!.source}|${ls[0]!.doc_id}`)}
+                prodById={prodById}
+                costs={costsBy.get(costKey(ls[0]!)) ?? []}
+              >
+                {canPublish && (
+                  <>
+                    <ConfirmHeld
+                      busy={!!busy}
+                      zohoOn={!!st?.configured}
+                      onConfirm={(date) =>
+                        act(`confirm:${ls[0]!.doc_id}`, async () => {
+                          const r = await confirmHeldSale({
+                            data: { docId: ls[0]!.doc_id, date },
+                          });
+                          if (r.inZoho) return `Sold — Zoho invoice ${r.docNo}`;
+                          if (r.zohoError && st?.configured)
+                            toast.warning(
+                              `Counted as a sale, but not in Zoho: ${r.zohoError}. Use "Send to Zoho" on it later.`,
+                              { duration: 12000 },
+                            );
+                          return `${r.docNo} confirmed — counted as a sale`;
+                        })
+                      }
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full"
+                      disabled={!!busy}
+                      onClick={() => startEdit(ls[0]!, ls)}
+                    >
+                      <Pencil className="size-4" /> Edit
+                    </Button>
+                    <CancelButton
+                      label="Release"
+                      sureLabel="Tap again — stock goes back"
+                      busy={!!busy}
+                      onConfirm={() =>
+                        act(`cancel:${ls[0]!.doc_id}`, async () => {
+                          const r = await cancelSale({
+                            data: { source: "app", docId: ls[0]!.doc_id },
+                          });
+                          return `${ls[0]!.doc_no} released — ${r.units} back in stock`;
+                        })
+                      }
+                    />
+                  </>
+                )}
+              </SaleRow>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {search.tab !== "zoho" && (
         <Card>
           <CardTitle
@@ -342,174 +475,78 @@ function SalesPage() {
           </CardTitle>
           {sales.isLoading ? (
             <Empty>Loading…</Empty>
-          ) : !docs.length ? (
+          ) : !done.length ? (
             <Empty>No sales yet. Record a sale, sync with Zoho or import an export.</Empty>
           ) : (
             <ul className="grid gap-2">
-              {docs.slice(0, 200).map((ls) => {
+              {done.slice(0, 200).map((ls) => {
                 const d = ls[0]!;
                 const off = ["draft", "void"].includes(d.doc_status ?? "");
-                const amount = ls.reduce((a, s) => a + Number(s.amount ?? 0), 0);
-                const units = ls.reduce((a, s) => a + Number(s.qty), 0);
                 const here = d.source === "app";
                 const key = `${d.source}|${d.doc_id}`;
                 return (
-                  <li
+                  <SaleRow
                     key={key}
-                    className={cn(
-                      "grid gap-2 rounded-xl border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start",
-                      off && "opacity-60",
-                    )}
+                    ls={ls}
+                    open={open.has(key) || !!q.trim()}
+                    onToggle={() => toggle(key)}
+                    prodById={prodById}
+                    costs={costsBy.get(costKey(d)) ?? []}
                   >
-                    <div className="grid min-w-0 gap-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                        <span className="text-xs text-muted-foreground">{d.doc_date ?? "—"}</span>
-                        <span
-                          className={cn("font-mono text-xs font-semibold", off && "line-through")}
+                    {canPublish && here && !off && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-full"
+                          disabled={!!busy || !st?.configured}
+                          title={st?.configured ? "" : "Connect Zoho Books first"}
+                          onClick={() =>
+                            act(`push:${key}`, async () => {
+                              const r = await pushSaleToZoho({ data: { docId: d.doc_id } });
+                              return `In Zoho as ${r.docNo}`;
+                            })
+                          }
                         >
-                          {d.doc_no}
-                        </span>
-                        {d.doc_kind === "credit" ? (
-                          <Pill tone="info">return</Pill>
-                        ) : here ? (
-                          <Pill tone="warn">here only — not in Zoho</Pill>
-                        ) : (
-                          <Pill tone="ok">Zoho</Pill>
-                        )}
-                        {off && <Pill>{d.doc_status}</Pill>}
-                        <b className="wrap-any">{d.customer || "—"}</b>
-                        {d.customer_phone && (
-                          <span className="text-xs text-muted-foreground">{d.customer_phone}</span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {ls.map((s) => {
-                          const p = s.product_id ? prodById.get(s.product_id) : undefined;
-                          return p ? (
-                            <Link
-                              key={s.id}
-                              to="/products"
-                              search={{ sel: p.id }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-muted px-2 py-0.5 text-xs hover:underline"
-                            >
-                              <Code>{p.code}</Code>
-                              <span className="wrap-any">{p.friendly_name}</span>
-                              <b className="tabular-nums">
-                                {s.doc_kind === "credit" ? "+" : "×"}
-                                {Number(s.qty)}
-                              </b>
-                            </Link>
-                          ) : (
-                            <Pill key={s.id} tone="warn">
-                              {s.item_name} ×{Number(s.qty)}
-                            </Pill>
-                          );
-                        })}
-                      </div>
-                      {(d.note || d.recorded_by) && (
-                        <span className="wrap-any text-xs text-muted-foreground">
-                          {d.note}
-                          {d.note && d.recorded_by ? " · " : ""}
-                          {d.recorded_by ? `recorded by ${d.recorded_by.split("@")[0]}` : ""}
-                        </span>
-                      )}
-                      {(costsBy.get(costKey(d)) ?? []).length > 0 && (
-                        <span className="wrap-any text-xs text-muted-foreground">
-                          Costs:{" "}
-                          {(costsBy.get(costKey(d)) ?? [])
-                            .map(
-                              (c) =>
-                                `${c.category} ${inr(Number(c.amount))}${c.remark ? ` (${c.remark})` : ""}`,
-                            )
-                            .join(" · ")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                      <span className="text-right text-sm tabular-nums">
-                        <b>{inr(amount)}</b>
-                        <span className="block text-[11px] text-muted-foreground">
-                          {units} unit{units === 1 ? "" : "s"} · before GST
-                        </span>
-                      </span>
-                      {canPublish && here && !off && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="rounded-full"
-                            disabled={!!busy || !st?.configured}
-                            title={st?.configured ? "" : "Connect Zoho Books first"}
-                            onClick={() =>
-                              act(`push:${key}`, async () => {
-                                const r = await pushSaleToZoho({ data: { docId: d.doc_id } });
-                                return `In Zoho as ${r.docNo}`;
-                              })
-                            }
-                          >
-                            <Send className="size-4" /> Send to Zoho
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="rounded-full"
-                            disabled={!!busy}
-                            onClick={() => {
-                              const byId = new Map((products.data ?? []).map((p) => [p.id, p]));
-                              setSelling(false);
-                              setEditing({
-                                costs: costRowsFrom(costsBy.get(costKey(d)) ?? []),
-                                docId: d.doc_id,
-                                date: String(d.doc_date ?? ""),
-                                customer: d.customer ?? "",
-                                phone: d.customer_phone ?? "",
-                                note: d.note ?? "",
-                                lines: ls
-                                  .filter((r) => r.product_id && Number(r.qty) > 0)
-                                  .map((r) => ({
-                                    productId: r.product_id!,
-                                    qty: Number(r.qty),
-                                    price:
-                                      Number(r.rate ?? 0) *
-                                      (1 +
-                                        Number(r.gst ?? byId.get(r.product_id!)?.gst ?? 18) / 100),
-                                    gst: Number(r.gst ?? byId.get(r.product_id!)?.gst ?? 18),
-                                  })),
-                              });
-                              window.scrollTo({ top: 0, behavior: "smooth" });
-                            }}
-                          >
-                            <Pencil className="size-4" /> Edit
-                          </Button>
-                          <CancelButton
-                            busy={!!busy}
-                            onConfirm={() =>
-                              act(`cancel:${key}`, async () => {
-                                const r = await cancelSale({
-                                  data: { source: "app", docId: d.doc_id },
-                                });
-                                return `${d.doc_no} cancelled — ${r.units} back in stock`;
-                              })
-                            }
-                          />
-                        </>
-                      )}
-                      {canPublish && !here && !off && d.doc_kind === "invoice" && d.zoho_doc_id && (
+                          <Send className="size-4" /> Send to Zoho
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-full"
+                          disabled={!!busy}
+                          onClick={() => startEdit(d, ls)}
+                        >
+                          <Pencil className="size-4" /> Edit
+                        </Button>
                         <CancelButton
-                          label="Void in Zoho"
                           busy={!!busy}
                           onConfirm={() =>
                             act(`cancel:${key}`, async () => {
                               const r = await cancelSale({
-                                data: { source: "zoho", docId: d.doc_id },
+                                data: { source: "app", docId: d.doc_id },
                               });
-                              return `${d.doc_no} voided in Zoho — ${r.units} back in stock`;
+                              return `${d.doc_no} cancelled — ${r.units} back in stock`;
                             })
                           }
                         />
-                      )}
-                    </div>
-                  </li>
+                      </>
+                    )}
+                    {canPublish && !here && !off && d.doc_kind === "invoice" && d.zoho_doc_id && (
+                      <CancelButton
+                        label="Void in Zoho"
+                        busy={!!busy}
+                        onConfirm={() =>
+                          act(`cancel:${key}`, async () => {
+                            const r = await cancelSale({
+                              data: { source: "zoho", docId: d.doc_id },
+                            });
+                            return `${d.doc_no} voided in Zoho — ${r.units} back in stock`;
+                          })
+                        }
+                      />
+                    )}
+                  </SaleRow>
                 );
               })}
             </ul>
@@ -706,10 +743,12 @@ function ZohoConnect({ status, onChange }: { status: SyncResult; onChange: () =>
 
 function CancelButton({
   label = "Cancel sale",
+  sureLabel = "Tap again — stock goes back",
   busy,
   onConfirm,
 }: {
   label?: string;
+  sureLabel?: string;
   busy: boolean;
   onConfirm: () => void;
 }) {
@@ -730,7 +769,194 @@ function CancelButton({
         onConfirm();
       }}
     >
-      <Ban className="size-4" /> {sure ? "Tap again — stock goes back" : label}
+      <Ban className="size-4" /> {sure ? sureLabel : label}
     </Button>
+  );
+}
+
+/** One sale (or held order): a one-line summary; its products, note and costs open on tap. */
+function SaleRow({
+  ls,
+  open,
+  onToggle,
+  prodById,
+  costs,
+  children,
+}: {
+  ls: SaleLine[];
+  open: boolean;
+  onToggle: () => void;
+  prodById: Map<string, Product>;
+  costs: SaleCost[];
+  children?: React.ReactNode;
+}) {
+  const d = ls[0]!;
+  const off = ["draft", "void"].includes(d.doc_status ?? "");
+  const hold = d.doc_status === "hold";
+  const amount = ls.reduce((a, s) => a + Number(s.amount ?? 0), 0);
+  const units = ls.reduce((a, s) => a + Number(s.qty), 0);
+  const here = d.source === "app";
+  const unmapped = ls.some((s) => !s.product_id);
+  return (
+    <li
+      className={cn(
+        "grid gap-2 rounded-xl border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start",
+        off && "opacity-60",
+      )}
+    >
+      <div className="grid min-w-0 gap-1">
+        <button
+          type="button"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-left text-sm"
+          aria-expanded={open}
+          onClick={onToggle}
+        >
+          <ChevronDown
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform",
+              !open && "-rotate-90",
+            )}
+          />
+          <span className="text-xs text-muted-foreground">{d.doc_date ?? "—"}</span>
+          <span className={cn("font-mono text-xs font-semibold", off && "line-through")}>
+            {d.doc_no}
+          </span>
+          {hold ? (
+            <Pill tone="warn">on hold</Pill>
+          ) : d.doc_kind === "credit" ? (
+            <Pill tone="info">return</Pill>
+          ) : here ? (
+            <Pill tone="warn">here only — not in Zoho</Pill>
+          ) : (
+            <Pill tone="ok">Zoho</Pill>
+          )}
+          {off && <Pill>{d.doc_status}</Pill>}
+          <b className="wrap-any">{d.customer || "—"}</b>
+          {d.customer_phone && (
+            <span className="text-xs text-muted-foreground">{d.customer_phone}</span>
+          )}
+          {!open && (
+            <span className="text-xs text-muted-foreground">
+              · {ls.length} item{ls.length === 1 ? "" : "s"}
+              {unmapped ? " · needs a product" : ""}
+            </span>
+          )}
+        </button>
+        {open && (
+          <>
+            <div className="flex flex-wrap gap-1.5 pl-6">
+              {ls.map((s) => {
+                const p = s.product_id ? prodById.get(s.product_id) : undefined;
+                return p ? (
+                  <Link
+                    key={s.id}
+                    to="/products"
+                    search={{ sel: p.id }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-muted px-2 py-0.5 text-xs hover:underline"
+                  >
+                    <Code>{p.code}</Code>
+                    <span className="wrap-any">{p.friendly_name}</span>
+                    <b className="tabular-nums">
+                      {s.doc_kind === "credit" ? "+" : "×"}
+                      {Number(s.qty)}
+                    </b>
+                    <span className="tabular-nums text-muted-foreground">
+                      {inr(Number(s.amount ?? 0))}
+                    </span>
+                  </Link>
+                ) : (
+                  <Pill key={s.id} tone="warn">
+                    {s.item_name} ×{Number(s.qty)}
+                  </Pill>
+                );
+              })}
+            </div>
+            {(d.note || d.recorded_by) && (
+              <span className="wrap-any pl-6 text-xs text-muted-foreground">
+                {d.note}
+                {d.note && d.recorded_by ? " · " : ""}
+                {d.recorded_by ? `recorded by ${d.recorded_by.split("@")[0]}` : ""}
+              </span>
+            )}
+            {costs.length > 0 && (
+              <span className="wrap-any pl-6 text-xs text-muted-foreground">
+                Costs:{" "}
+                {costs
+                  .map(
+                    (c) =>
+                      `${c.category} ${inr(Number(c.amount))}${c.remark ? ` (${c.remark})` : ""}`,
+                  )
+                  .join(" · ")}
+              </span>
+            )}
+          </>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <span className="text-right text-sm tabular-nums">
+          <b>{inr(amount)}</b>
+          <span className="block text-[11px] text-muted-foreground">
+            {units} unit{units === 1 ? "" : "s"} · before GST
+          </span>
+        </span>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/** Confirm a held order as a sale, on the day the payment came in (default today). */
+function ConfirmHeld({
+  busy,
+  zohoOn,
+  onConfirm,
+}: {
+  busy: boolean;
+  zohoOn: boolean;
+  onConfirm: (date: string) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [date, setDate] = useState(today());
+  if (!asking)
+    return (
+      <Button
+        size="sm"
+        className="rounded-full bg-accent text-accent-foreground hover:bg-accent/90"
+        disabled={busy}
+        onClick={() => setAsking(true)}
+      >
+        <CheckCircle2 className="size-4" /> Confirm sale
+      </Button>
+    );
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full border px-2 py-1">
+      <span className="text-[11px] text-muted-foreground">Sale date</span>
+      <TextInput
+        type="date"
+        className="h-7 w-36"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+      />
+      <Button
+        size="sm"
+        className="h-7 rounded-full"
+        disabled={busy || !date}
+        title={zohoOn ? "Counts the sale and creates its Zoho invoice" : "Counts the sale"}
+        onClick={() => {
+          setAsking(false);
+          onConfirm(date);
+        }}
+      >
+        Confirm
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-7 rounded-full"
+        onClick={() => setAsking(false)}
+      >
+        Back
+      </Button>
+    </span>
   );
 }

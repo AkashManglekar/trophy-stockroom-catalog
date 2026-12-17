@@ -332,6 +332,19 @@ export const useSaleCosts = () =>
 export const costKey = (c: { source: string; doc_kind: string; doc_id: string }) =>
   `${c.source}|${c.doc_kind}|${c.doc_id}`;
 
+/** Statuses that are not (yet) a sale: draft and voided documents, and orders held for a customer
+ *  (their stock is set aside, but they count only once confirmed). */
+export const NOT_SOLD = ["draft", "void", "hold"];
+export const isSold = (status: string | null | undefined) => !NOT_SOLD.includes(status ?? "");
+/** Costs of sales that count — a held order's courier/printing costs wait for its confirmation. */
+export function countedCosts<C extends { source: string; doc_kind: string; doc_id: string }>(
+  costs: C[],
+  sales: { source: string; doc_kind: string; doc_id: string; doc_status: string | null }[],
+): C[] {
+  const held = new Set(sales.filter((s) => s.doc_status === "hold").map(costKey));
+  return costs.filter((c) => !held.has(costKey(c)));
+}
+
 export const useCountAdjustments = () =>
   useQuery({
     queryKey: ["adjustments", "counts"],

@@ -544,6 +544,9 @@ export type SaleInput = {
   incl?: boolean | undefined;
   /** false = keep it here only, even when Zoho is connected. */
   zoho?: boolean | undefined;
+  /** true = hold the stock for a confirmed order: stock comes off, but it isn't a sale (no
+   *  revenue, no Zoho invoice) until it is confirmed. */
+  hold?: boolean | undefined;
 };
 export type SaleResult = {
   docNo: string;
@@ -929,6 +932,11 @@ export const recordSale = createServerFn({ method: "POST" })
       note: inp.note?.trim() || null,
     };
 
+    if (data.hold) {
+      const no = await nextLocalNo(db);
+      const units = await applyDocs(db, [{ ...localDoc(no, inp, lines, "hold"), ...extra }], "app");
+      return { docNo: no, inZoho: false, units };
+    }
     const c = await cfg();
     let zohoError: string | undefined;
     if (c.ok && data.zoho !== false) {
@@ -975,66 +983,144 @@ export const pushSaleToZoho = createServerFn({ method: "POST" })
     const { db, email } = await requirePublisher(context.userId);
     const c = await cfg();
     if (!c.ok) throw new Error("Connect Zoho Books first (Sales page)");
-    const rows = await appSale(db, data.docId);
-    if (rows.some((r) => ["void", "draft"].includes(r.doc_status ?? "")))
-      throw new Error("This sale was cancelled");
-    if (rows.some((r) => !r.product_id)) throw new Error("Every line needs a product first");
-    const first = rows[0]!;
-    const inp: SaleInput = {
-      date: String(first.doc_date ?? new Date().toISOString().slice(0, 10)),
-      customer: first.customer ?? "Walk-in customer",
-      phone: first.customer_phone ?? undefined,
-      note: first.note ?? undefined,
-      lines: [],
-    };
-    const lines = (
-      await sellLines(
-        db,
-        rows.map((r) => ({
-          productId: r.product_id!,
-          qty: Number(r.qty),
-          rate: Number(r.rate ?? 0),
-        })),
-      )
-    ).map((l, i) => (rows[i]!.gst != null ? { ...l, gst: Number(rows[i]!.gst) } : l));
-    const { doc, zohoId } = await zohoInvoice(c, db, inp, lines);
-    // Take the Zoho invoice's stock first, then give back the local copy's: net zero, one sale.
-    const units = await applyDocs(
+    return pushLocal(c, db, email, data.docId);
+  });
+
+async function pushLocal(
+  c: Awaited<ReturnType<typeof cfg>>,
+  db: Db,
+  email: string | null,
+  docId: string,
+): Promise<SaleResult> {
+  const data = { docId };
+  const rows = await appSale(db, data.docId);
+  if (rows.some((r) => ["void", "draft"].includes(r.doc_status ?? "")))
+    throw new Error("This sale was cancelled");
+  if (rows.some((r) => r.doc_status === "hold"))
+    throw new Error("This is a held order — confirm the sale first");
+  if (rows.some((r) => !r.product_id)) throw new Error("Every line needs a product first");
+  const first = rows[0]!;
+  const inp: SaleInput = {
+    date: String(first.doc_date ?? new Date().toISOString().slice(0, 10)),
+    customer: first.customer ?? "Walk-in customer",
+    phone: first.customer_phone ?? undefined,
+    note: first.note ?? undefined,
+    lines: [],
+  };
+  const lines = (
+    await sellLines(
       db,
-      [
-        {
-          ...doc,
-          recorded_by: first.recorded_by ?? email,
-          phone: inp.phone ?? null,
-          note: inp.note ?? null,
-          zoho_id: zohoId,
-        },
-      ],
-      "zoho",
-    );
+      rows.map((r) => ({
+        productId: r.product_id!,
+        qty: Number(r.qty),
+        rate: Number(r.rate ?? 0),
+      })),
+    )
+  ).map((l, i) => (rows[i]!.gst != null ? { ...l, gst: Number(rows[i]!.gst) } : l));
+  const { doc, zohoId } = await zohoInvoice(c, db, inp, lines);
+  // Take the Zoho invoice's stock first, then give back the local copy's: net zero, one sale.
+  const units = await applyDocs(
+    db,
+    [
+      {
+        ...doc,
+        recorded_by: first.recorded_by ?? email,
+        phone: inp.phone ?? null,
+        note: inp.note ?? null,
+        zoho_id: zohoId,
+      },
+    ],
+    "zoho",
+  );
+  await applyDocs(
+    db,
+    [
+      {
+        kind: "invoice",
+        doc_id: data.docId,
+        doc_no: data.docId,
+        date: inp.date,
+        status: "sent",
+        customer: inp.customer,
+        lines: [],
+      },
+    ],
+    "app",
+  );
+  // Its costs (courier, printing…) follow it to the Zoho invoice.
+  await db
+    .from("sale_costs")
+    .update({ source: "zoho", doc_id: doc.doc_no })
+    .eq("source", "app")
+    .eq("doc_kind", "invoice")
+    .eq("doc_id", data.docId);
+  return { docNo: doc.doc_no, inZoho: true, units };
+}
+
+/** A held order is paid / confirmed: it becomes a sale on the given date (its stock already came
+ *  off when it was held, so nothing moves). With Zoho connected its invoice is created too. */
+export const confirmHeldSale = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { docId: string; date: string; zoho?: boolean | undefined }) => d)
+  .handler(async ({ data, context }): Promise<SaleResult> => {
+    const { db, email } = await requirePublisher(context.userId);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date))) throw new Error("Pick the sale date");
+    const rows = await appSale(db, data.docId);
+    if (!rows.every((r) => r.doc_status === "hold")) throw new Error("This order isn't on hold");
+    const first = rows[0]!;
+    const seen = new Map<string, number>();
     await applyDocs(
       db,
       [
         {
           kind: "invoice",
           doc_id: data.docId,
-          doc_no: data.docId,
-          date: inp.date,
+          doc_no: first.doc_no ?? data.docId,
+          date: data.date,
           status: "sent",
-          customer: inp.customer,
-          lines: [],
+          customer: first.customer ?? "",
+          recorded_by: first.recorded_by ?? email,
+          phone: first.customer_phone ?? null,
+          note: first.note ?? null,
+          lines: rows.map((r) => ({
+            line_key: r.line_key ?? lineKey(r.item_name ?? "", seen),
+            item_id: r.zoho_item_id ?? "",
+            name: r.item_name ?? "",
+            sku: r.sku ?? "",
+            qty: Number(r.qty),
+            rate: Number(r.rate ?? 0),
+            amount: Number(r.amount ?? 0),
+            gst: r.gst != null ? Number(r.gst) : null,
+          })),
         },
       ],
       "app",
     );
-    // Its costs (courier, printing…) follow it to the Zoho invoice.
     await db
       .from("sale_costs")
-      .update({ source: "zoho", doc_id: doc.doc_no })
+      .update({ cost_date: data.date })
       .eq("source", "app")
       .eq("doc_kind", "invoice")
       .eq("doc_id", data.docId);
-    return { docNo: doc.doc_no, inZoho: true, units };
+    const c = await cfg();
+    if (c.ok && data.zoho !== false) {
+      try {
+        return await pushLocal(c, db, email, data.docId);
+      } catch (e) {
+        return {
+          docNo: data.docId,
+          inZoho: false,
+          units: 0,
+          zohoError: e instanceof Error ? e.message : String(e),
+        };
+      }
+    }
+    return {
+      docNo: data.docId,
+      inZoho: false,
+      units: 0,
+      zohoError: c.ok ? undefined : "Zoho Books isn't connected",
+    };
   });
 
 /** Correct a sale kept here (not in Zoho): customer, date, note, lines, quantities and prices.

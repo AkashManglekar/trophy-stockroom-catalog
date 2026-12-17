@@ -14,6 +14,7 @@ import {
   useVendors,
   pendingDetails,
   useSaleCosts,
+  countedCosts,
 } from "@/lib/data";
 import { billMoney, vendorBusiness } from "@/lib/finance";
 import { Card, CardTitle, Code, Empty, PageHead } from "@/components/kit";
@@ -64,7 +65,7 @@ function Dashboard() {
     const ps = (products.data ?? []).filter((p) => p.status !== "Archived" && !p.is_sample);
     const byId = new Map(ps.map((p) => [p.id, p]));
     const live = (sales.data ?? []).filter(
-      (s) => Number(s.qty) !== 0 && !["draft", "void"].includes(s.doc_status ?? ""),
+      (s) => Number(s.qty) !== 0 && !["draft", "void", "hold"].includes(s.doc_status ?? ""),
     );
     const sign = (k: string) => (k === "credit" ? -1 : 1);
     const months = lastMonths(6);
@@ -315,7 +316,7 @@ function Dashboard() {
         sales={(sales.data ?? []) as never}
         products={activeProducts}
         showMargin
-        costs={(saleCosts.data ?? []).map((c) => ({
+        costs={countedCosts(saleCosts.data ?? [], sales.data ?? []).map((c) => ({
           cost_date: c.cost_date,
           amount: Number(c.amount),
         }))}

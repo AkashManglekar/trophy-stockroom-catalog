@@ -14,7 +14,15 @@ import {
 import { AlertTriangle, CheckCircle2, Lightbulb, XCircle } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { inr } from "@/lib/domain";
-import { useBills, usePayments, useProducts, useRefData, useSaleCosts, useSales } from "@/lib/data";
+import {
+  countedCosts,
+  useBills,
+  usePayments,
+  useProducts,
+  useRefData,
+  useSaleCosts,
+  useSales,
+} from "@/lib/data";
 import { billMoney } from "@/lib/finance";
 import { useExpenses } from "@/lib/expenses-data";
 import { computeMetrics, insights, type Insight, type Metrics } from "@/lib/founder";
@@ -80,7 +88,7 @@ function FounderPage() {
     const months = periodMonths(period);
     const ps = products.data.filter((p) => !p.is_sample);
     const live = sales.data.filter(
-      (s) => Number(s.qty) !== 0 && !["draft", "void"].includes(s.doc_status ?? ""),
+      (s) => Number(s.qty) !== 0 && !["draft", "void", "hold"].includes(s.doc_status ?? ""),
     );
     const inP = new Set(months);
     const activeBills = (bills.data ?? []).filter(
@@ -107,7 +115,7 @@ function FounderPage() {
       targetMargin,
       today: new Date().toISOString().slice(0, 10),
       typeName,
-      saleCosts: (saleCosts.data ?? []).map((c) => ({
+      saleCosts: countedCosts(saleCosts.data ?? [], sales.data ?? []).map((c) => ({
         cost_date: c.cost_date,
         amount: Number(c.amount),
       })),

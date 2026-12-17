@@ -22,6 +22,8 @@ export type SaleEdit = {
   note: string;
   lines: { productId: string; qty: number; price: number; gst?: number }[];
   costs?: CostRow[];
+  /** A held order (stock set aside, not sold yet). */
+  hold?: boolean;
 };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const blank = (): Line => ({ id: uid(), q: "", productId: "", qty: "1", price: "", gst: "" });
@@ -157,7 +159,7 @@ export function RecordSale({
   const bad = !filled.length || filled.some((r) => r.problem);
   const gstinBad = business && gstin.trim() !== "" && gstin.trim().length !== 15;
 
-  async function submit() {
+  async function submit(hold = false) {
     setBusy(true);
     if (edit) {
       try {
@@ -178,7 +180,9 @@ export function RecordSale({
           },
         });
         await keepCosts("app", edit.docId);
-        toast.success(`${edit.docId} updated — stock adjusted for the changes`);
+        toast.success(
+          `${edit.docId} updated — ${edit.hold ? "held stock" : "stock"} adjusted for the changes`,
+        );
         await inv("sales", "products", "adjustments", "reorder_flags");
         onClose();
       } catch (e) {
@@ -197,6 +201,7 @@ export function RecordSale({
           gstin: business ? gstin.trim().toUpperCase() || undefined : undefined,
           note: note.trim() || undefined,
           zoho: toZoho,
+          hold,
           incl,
           lines: filled.map((x) => ({
             productId: x.l.productId,
@@ -207,7 +212,12 @@ export function RecordSale({
         },
       });
       await keepCosts(r.inZoho ? "zoho" : "app", r.docNo);
-      if (r.inZoho) toast.success(`Sold — Zoho invoice ${r.docNo} · ${r.units} units out of stock`);
+      if (hold)
+        toast.success(
+          `On hold — ${r.docNo} · ${r.units} units set aside. Confirm it on the Sales page once paid.`,
+        );
+      else if (r.inZoho)
+        toast.success(`Sold — Zoho invoice ${r.docNo} · ${r.units} units out of stock`);
       else if (r.zohoError && toZoho)
         toast.warning(
           `Saved as ${r.docNo} and stock updated, but not in Zoho: ${r.zohoError}. Use "Send to Zoho" on the sale later.`,
@@ -232,7 +242,7 @@ export function RecordSale({
           </Button>
         }
       >
-        {edit ? `Edit sale ${edit.docId}` : "Record a sale"}
+        {edit ? `Edit ${edit.hold ? "held order" : "sale"} ${edit.docId}` : "Record a sale"}
       </CardTitle>
 
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -437,15 +447,33 @@ export function RecordSale({
               Create the invoice in Zoho
             </label>
           )}
+          {!edit && (
+            <Button
+              variant="outline"
+              className="rounded-full font-bold uppercase"
+              disabled={busy || bad || gstinBad}
+              title="Order confirmed but not paid yet: stock is set aside so it can't be sold twice; it counts as a sale once you confirm it"
+              onClick={() => submit(true)}
+            >
+              Hold stock
+            </Button>
+          )}
           <Button
             className="rounded-full font-bold uppercase"
             disabled={busy || bad || gstinBad}
-            onClick={submit}
+            onClick={() => submit()}
           >
             {busy ? "Saving…" : edit ? "Save changes" : "Record sale"}
           </Button>
         </div>
       </div>
+      {!edit && (
+        <p className="text-xs text-muted-foreground">
+          <b>Hold stock</b> sets the items aside for this customer (stock goes down, so nobody sells
+          them twice) without counting a sale. Confirm it on the Sales page when the payment comes
+          in.
+        </p>
+      )}
       {!zohoOn && !edit && (
         <Notice>
           Zoho Books isn't connected, so this sale is kept here and stock updates now. Once Zoho is

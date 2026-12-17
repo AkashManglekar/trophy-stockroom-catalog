@@ -91,7 +91,7 @@ export function QualifyQueue({
   }, [quals.data, zl.data]);
   const todo = docs.filter(
     (d) =>
-      !["void", "draft"].includes(d.status) &&
+      !["void", "draft", "hold"].includes(d.status) &&
       (!d.q || ["pending", "changed"].includes(d.q.status)),
   );
   const done = docs.filter((d) => d.q && ["qualified", "excluded"].includes(d.q.status));

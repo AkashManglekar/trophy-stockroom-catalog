@@ -48,7 +48,7 @@ export function SalesThisMonth({
     const day = now.getDate();
     const daysIn = new Date(y, mo + 1, 0).getDate();
     const live = sales.filter(
-      (s) => Number(s.qty) !== 0 && !["draft", "void"].includes(s.doc_status ?? ""),
+      (s) => Number(s.qty) !== 0 && !["draft", "void", "hold"].includes(s.doc_status ?? ""),
     );
     const cur = live.filter((s) => s.doc_date.slice(0, 7) === thisM);
     const prevToDate = live.filter(
