@@ -1859,6 +1859,10 @@ export type Database = {
         }
         Returns: Json
       }
+      reconcile_zoho_line: {
+        Args: { p_line: string; p_old_qty: number; p_qstatus: string }
+        Returns: boolean
+      }
       refresh_product_cost: { Args: { p_product: string }; Returns: undefined }
       refresh_review_status: { Args: { p_line: string }; Returns: undefined }
       reject_bill: {
