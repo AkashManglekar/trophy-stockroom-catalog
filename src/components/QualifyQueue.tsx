@@ -231,6 +231,12 @@ function DocRow({
         <span className="text-muted-foreground">
           {n} line{n === 1 ? "" : "s"}
         </span>
+        {doc.q?.status === "changed" && doc.q.auto_note && (
+          <span className="basis-full text-xs text-destructive">
+            Zoho: {doc.q.auto_note} — couldn't be matched to stockroom products automatically,
+            please qualify again.
+          </span>
+        )}
       </span>
       <span className="flex items-center gap-2">
         <b className="tabular-nums">{inr(Math.round(total(doc)))}</b>
@@ -279,6 +285,15 @@ function DoneRow({
           <Code>{doc.docNo}</Code>
           <b>{doc.customer}</b>
           {doc.q?.linked_doc && <Pill tone="info">= {doc.q.linked_doc}</Pill>}
+          {doc.q?.auto_updated_at && (
+            <Pill tone="info">
+              updated from Zoho{" "}
+              {new Date(doc.q.auto_updated_at).toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+              })}
+            </Pill>
+          )}
         </span>
         {canQualify && (
           <span className="flex gap-1">
@@ -309,6 +324,9 @@ function DoneRow({
           </span>
         )}
       </div>
+      {doc.q?.auto_updated_at && doc.q.auto_note && (
+        <p className="text-xs text-muted-foreground">Zoho edit carried over: {doc.q.auto_note}</p>
+      )}
       {parts.length > 0 && (
         <p className="text-xs text-muted-foreground">
           {parts

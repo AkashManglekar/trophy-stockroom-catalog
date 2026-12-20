@@ -1029,6 +1029,8 @@ export type Database = {
       }
       sale_qualifications: {
         Row: {
+          auto_note: string | null
+          auto_updated_at: string | null
           doc_id: string
           doc_kind: string
           linked_doc: string | null
@@ -1041,6 +1043,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          auto_note?: string | null
+          auto_updated_at?: string | null
           doc_id: string
           doc_kind: string
           linked_doc?: string | null
@@ -1052,6 +1056,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          auto_note?: string | null
+          auto_updated_at?: string | null
           doc_id?: string
           doc_kind?: string
           linked_doc?: string | null
