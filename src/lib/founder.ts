@@ -42,6 +42,8 @@ export type Inputs = {
   typeName: (p: Prod) => string;
   /** courier, printing… paid to complete sales (count against gross profit) */
   saleCosts?: { cost_date: string; amount: number }[];
+  /** which business billed the sale (see saleTags) */
+  entityOf?: (s: SaleLine) => "pvt" | "prop" | null;
 };
 
 const ym = (d: string) => d.slice(0, 7);
@@ -63,12 +65,14 @@ export function computeMetrics(i: Inputs) {
     soldValue = 0,
     unitsSold = 0;
   const docs = new Set<string>();
+  let revenueProp = 0;
   const customers = new Set<string>();
   const byProd = new Map<string, { qty: number; rev: number; cogs: number }>();
   for (const s of lines) {
     const k = i.months.indexOf(ym(s.doc_date));
     const amt = sign(s.doc_kind) * Number(s.amount ?? 0);
     rev[k]! += amt;
+    if (i.entityOf?.(s) === "prop") revenueProp += amt;
     if (s.doc_no && s.doc_kind === "invoice") docs.add(s.doc_no);
     if (s.customer && s.doc_kind === "invoice") customers.add(s.customer.trim().toLowerCase());
     const p = s.product_id ? byId.get(s.product_id) : undefined;
@@ -221,6 +225,7 @@ export function computeMetrics(i: Inputs) {
     n,
     months: i.months,
     revenue,
+    revenueProp,
     revenueStock,
     revenueOther,
     cogs: cogsTotal,

@@ -1027,6 +1027,37 @@ export type Database = {
         }
         Relationships: []
       }
+      sale_meta: {
+        Row: {
+          doc_id: string
+          doc_kind: string
+          entity: string | null
+          paid_at: string | null
+          paid_by_email: string | null
+          source: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          doc_id: string
+          doc_kind?: string
+          entity?: string | null
+          paid_at?: string | null
+          paid_by_email?: string | null
+          source: string
+          updated_at?: string
+        }
+        Update: {
+          doc_id?: string
+          doc_kind?: string
+          entity?: string | null
+          paid_at?: string | null
+          paid_by_email?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sale_qualifications: {
         Row: {
           auto_note: string | null
@@ -1858,6 +1889,16 @@ export type Database = {
           p_type: string
         }
         Returns: Json
+      }
+      set_sale_meta: {
+        Args: {
+          p_doc: string
+          p_entity: string | null
+          p_kind: string
+          p_paid: boolean | null
+          p_source: string
+        }
+        Returns: undefined
       }
       reconcile_zoho_line: {
         Args: { p_line: string; p_old_qty: number; p_qstatus: string }

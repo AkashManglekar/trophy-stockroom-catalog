@@ -15,6 +15,8 @@ import {
   pendingDetails,
   useSaleCosts,
   countedCosts,
+  saleTags,
+  useSaleMeta,
 } from "@/lib/data";
 import { billMoney, vendorBusiness } from "@/lib/finance";
 import { Card, CardTitle, Code, Empty, PageHead } from "@/components/kit";
@@ -52,6 +54,7 @@ function Dashboard() {
   const bills = useBills();
   const payments = usePayments();
   const sales = useSales(400);
+  const saleMeta = useSaleMeta();
   const saleCosts = useSaleCosts();
   const quotes = useQuotes();
   const reviews = useReviews();
@@ -314,6 +317,7 @@ function Dashboard() {
       <QualifyNotice />
       <SalesThisMonth
         sales={(sales.data ?? []) as never}
+        tags={saleTags(saleMeta.data ?? [])}
         products={activeProducts}
         showMargin
         costs={countedCosts(saleCosts.data ?? [], sales.data ?? []).map((c) => ({

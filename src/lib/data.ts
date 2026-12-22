@@ -329,6 +329,32 @@ export const useSaleCosts = () =>
           .range(0, 4999),
       ),
   });
+export type SaleMeta = Tables<"sale_meta">;
+/** Entity (Pvt Ltd / Proprietorship) and paid flag per sale. Key: costKey. */
+export const useSaleMeta = () =>
+  useQuery({
+    queryKey: ["sales", "meta"],
+    staleTime: STALE,
+    queryFn: async () => all<SaleMeta>(supabase.from("sale_meta").select("*").range(0, 9999)),
+  });
+export type Entity = "pvt" | "prop" | null;
+/** Who billed a sale and whether it is paid: Zoho invoices are Pvt Ltd and paid per Zoho; sales
+ *  kept here carry the tag and tick set on the Sales page. */
+export function saleTags(meta: SaleMeta[]) {
+  const by = new Map(meta.map((m) => [costKey(m), m]));
+  const key = (s: { source?: string; doc_kind: string; doc_id?: string }) =>
+    `${s.source ?? ""}|${s.doc_kind}|${s.doc_id ?? ""}`;
+  return {
+    entityOf: (s: { source?: string; doc_kind: string; doc_id?: string }): Entity =>
+      s.source === "app" ? ((by.get(key(s))?.entity as Entity) ?? null) : "pvt",
+    paidOf: (s: {
+      source?: string;
+      doc_kind: string;
+      doc_id?: string;
+      doc_status: string | null;
+    }) => (s.source === "app" ? !!by.get(key(s))?.paid_at : s.doc_status === "paid"),
+  };
+}
 export const costKey = (c: { source: string; doc_kind: string; doc_id: string }) =>
   `${c.source}|${c.doc_kind}|${c.doc_id}`;
 

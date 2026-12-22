@@ -99,7 +99,9 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
 export const likeDesign = createServerFn({ method: "POST" })
   .validator((d: { code: string; visitor: string; on: boolean }) => d)
   .handler(async ({ data }): Promise<{ ok: boolean }> => {
-    const code = String(data.code ?? "").trim().slice(0, 40);
+    const code = String(data.code ?? "")
+      .trim()
+      .slice(0, 40);
     const visitor = String(data.visitor ?? "").trim();
     if (!/^[A-Za-z0-9.-]{2,40}$/.test(code)) return { ok: false };
     if (!/^[0-9a-f-]{20,40}$/i.test(visitor)) return { ok: false };

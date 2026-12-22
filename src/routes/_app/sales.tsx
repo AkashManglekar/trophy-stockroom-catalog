@@ -23,6 +23,7 @@ import {
   useProducts,
   useQualifications,
   useSaleCosts,
+  useSaleMeta,
   useSales,
   type SaleCost,
 } from "@/lib/data";
@@ -98,6 +99,18 @@ function SalesPage() {
   const revenue =
     mSales.reduce((a, s) => a + Number(s.amount ?? 0), 0) -
     mReturns.reduce((a, s) => a + Number(s.amount ?? 0), 0);
+  const meta = useSaleMeta();
+  const metaBy = useMemo(() => new Map((meta.data ?? []).map((m) => [costKey(m), m])), [meta.data]);
+  /** Pvt Ltd (every Zoho invoice) or Proprietorship; null = sale here not tagged yet. */
+  const entityOf = (d: SaleLine): Entity =>
+    d.source === "app" ? ((metaBy.get(costKey(d))?.entity as Entity) ?? null) : "pvt";
+  const paidOf = (d: SaleLine) =>
+    d.source === "app" ? !!metaBy.get(costKey(d))?.paid_at : d.doc_status === "paid";
+  const split = { pvt: 0, prop: 0, none: 0 };
+  for (const s of [...mSales, ...mReturns]) {
+    const e = entityOf(s) ?? "none";
+    split[e] += (s.doc_kind === "credit" ? -1 : 1) * Number(s.amount ?? 0);
+  }
   const quals = useQualifications();
   const saleCosts = useSaleCosts();
   const costsBy = useMemo(() => {
@@ -131,7 +144,38 @@ function SalesPage() {
     );
   }, [shown]);
   const held = docs.filter((ls) => ls[0]!.doc_status === "hold");
-  const done = docs.filter((ls) => ls[0]!.doc_status !== "hold");
+  const allDone = docs.filter((ls) => ls[0]!.doc_status !== "hold");
+  const [fil, setFil] = useState<"all" | "pvt" | "prop" | "none" | "unpaid">("all");
+  const isOff = (d: SaleLine) => ["draft", "void"].includes(d.doc_status ?? "");
+  const unpaidDocs = allDone.filter(
+    (ls) => ls[0]!.doc_kind === "invoice" && !isOff(ls[0]!) && !paidOf(ls[0]!),
+  );
+  const toCollect = unpaidDocs.reduce(
+    (a, ls) => a + ls.reduce((b, s) => b + Number(s.amount ?? 0), 0),
+    0,
+  );
+  const done = allDone.filter((ls) => {
+    const d = ls[0]!;
+    if (fil === "all") return true;
+    if (fil === "unpaid") return d.doc_kind === "invoice" && !isOff(d) && !paidOf(d);
+    return (entityOf(d) ?? "none") === fil;
+  });
+  const setMeta = (d: SaleLine, entity: Entity | undefined, paid: boolean | undefined) =>
+    act(`meta:${d.source}|${d.doc_id}`, async () => {
+      const { error } = await supabase.rpc("set_sale_meta", {
+        p_source: d.source,
+        p_kind: d.doc_kind,
+        p_doc: d.doc_id,
+        p_entity: entity ?? null,
+        p_paid: paid ?? null,
+      });
+      if (error) throw new Error(errMsg(error));
+      return paid === true
+        ? `${d.doc_no} marked paid`
+        : paid === false
+          ? `${d.doc_no} marked unpaid`
+          : `${d.doc_no} → ${entity === "prop" ? "Proprietorship" : "Pvt Ltd"}`;
+    });
   const heldValue = (sales.data ?? [])
     .filter((s) => s.doc_status === "hold" && Number(s.qty) > 0)
     .reduce((a, s) => a + Number(s.amount ?? 0), 0);
@@ -305,8 +349,32 @@ function SalesPage() {
         />
       )}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        <Tile k="Sales this month" v={inr(Math.round(revenue))} sub="before GST, net of returns" />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <Tile
+          k="Sales this month"
+          v={inr(Math.round(revenue))}
+          sub={`Pvt Ltd ${inr(Math.round(split.pvt))} · Prop ${inr(Math.round(split.prop))}${
+            Math.round(split.none) ? ` · untagged ${inr(Math.round(split.none))}` : ""
+          } · before GST`}
+        />
+        <button
+          className="text-left"
+          onClick={() => {
+            setFil("unpaid");
+            navigate({ search: (x) => ({ ...x, tab: undefined }), replace: true });
+          }}
+        >
+          <Tile
+            k="To collect"
+            v={unpaidDocs.length ? inr(Math.round(toCollect)) : "—"}
+            sub={
+              unpaidDocs.length
+                ? `${unpaidDocs.length} sale${unpaidDocs.length === 1 ? "" : "s"} not paid yet`
+                : "Everything is paid"
+            }
+            warn={unpaidDocs.length > 0}
+          />
+        </button>
         <Tile k="Units sold this month" v={String(mSales.reduce((a, s) => a + Number(s.qty), 0))} />
         <Tile
           k="On hold"
@@ -407,6 +475,8 @@ function SalesPage() {
                 onToggle={() => toggle(`${ls[0]!.source}|${ls[0]!.doc_id}`)}
                 prodById={prodById}
                 costs={costsBy.get(costKey(ls[0]!)) ?? []}
+                entity={entityOf(ls[0]!)}
+                paid={paidOf(ls[0]!)}
               >
                 {canPublish && (
                   <>
@@ -473,10 +543,40 @@ function SalesPage() {
           >
             What's sold
           </CardTitle>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ["all", "All"],
+                ["pvt", "Pvt Ltd"],
+                ["prop", "Proprietorship"],
+                ["none", "Not tagged"],
+                ["unpaid", `Unpaid · ${unpaidDocs.length}`],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={fil === k}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-semibold",
+                  fil === k
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "text-muted-foreground",
+                )}
+                onClick={() => setFil(k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {sales.isLoading ? (
             <Empty>Loading…</Empty>
           ) : !done.length ? (
-            <Empty>No sales yet. Record a sale, sync with Zoho or import an export.</Empty>
+            <Empty>
+              {fil === "all"
+                ? "No sales yet. Record a sale, sync with Zoho or import an export."
+                : "Nothing here."}
+            </Empty>
           ) : (
             <ul className="grid gap-2">
               {done.slice(0, 200).map((ls) => {
@@ -492,8 +592,35 @@ function SalesPage() {
                     onToggle={() => toggle(key)}
                     prodById={prodById}
                     costs={costsBy.get(costKey(d)) ?? []}
+                    entity={entityOf(d)}
+                    paid={paidOf(d)}
                   >
-                    {canPublish && here && !off && (
+                    {canPublish && here && !off && d.doc_kind === "invoice" && (
+                      <>
+                        <select
+                          aria-label="Billed by"
+                          className="h-8 rounded-full border bg-background px-2 text-xs"
+                          value={entityOf(d) ?? ""}
+                          disabled={!!busy}
+                          onChange={(e) => setMeta(d, e.target.value as "pvt" | "prop", undefined)}
+                        >
+                          {!entityOf(d) && <option value="">Pick entity…</option>}
+                          <option value="pvt">Pvt Ltd</option>
+                          <option value="prop">Proprietorship</option>
+                        </select>
+                        <Button
+                          size="sm"
+                          variant={paidOf(d) ? "outline" : "default"}
+                          className="rounded-full"
+                          disabled={!!busy}
+                          title={paidOf(d) ? "Tap to mark unpaid" : "Payment received"}
+                          onClick={() => setMeta(d, undefined, !paidOf(d))}
+                        >
+                          <CheckCircle2 className="size-4" /> {paidOf(d) ? "Paid" : "Mark paid"}
+                        </Button>
+                      </>
+                    )}
+                    {canPublish && here && !off && entityOf(d) !== "prop" && (
                       <>
                         <Button
                           size="sm"
@@ -774,6 +901,8 @@ function CancelButton({
   );
 }
 
+type Entity = "pvt" | "prop" | null;
+
 /** One sale (or held order): a one-line summary; its products, note and costs open on tap. */
 function SaleRow({
   ls,
@@ -781,6 +910,8 @@ function SaleRow({
   onToggle,
   prodById,
   costs,
+  entity,
+  paid,
   children,
 }: {
   ls: SaleLine[];
@@ -788,6 +919,8 @@ function SaleRow({
   onToggle: () => void;
   prodById: Map<string, Product>;
   costs: SaleCost[];
+  entity: Entity;
+  paid: boolean;
   children?: React.ReactNode;
 }) {
   const d = ls[0]!;
@@ -825,12 +958,21 @@ function SaleRow({
             <Pill tone="warn">on hold</Pill>
           ) : d.doc_kind === "credit" ? (
             <Pill tone="info">return</Pill>
+          ) : entity === "prop" ? (
+            <Pill tone="info">Proprietorship</Pill>
+          ) : entity === "pvt" && here ? (
+            <Pill tone="warn">Pvt Ltd — not in Zoho yet</Pill>
           ) : here ? (
-            <Pill tone="warn">here only — not in Zoho</Pill>
+            <Pill tone="warn">not tagged</Pill>
           ) : (
-            <Pill tone="ok">Zoho</Pill>
+            <Pill tone="ok">Pvt Ltd · Zoho</Pill>
           )}
           {off && <Pill>{d.doc_status}</Pill>}
+          {!off && !hold && d.doc_kind === "invoice" && (
+            <Pill tone={paid ? "ok" : "bad"}>
+              {paid ? "paid" : d.doc_status === "overdue" ? "overdue" : "unpaid"}
+            </Pill>
+          )}
           <b className="wrap-any">{d.customer || "—"}</b>
           {d.customer_phone && (
             <span className="text-xs text-muted-foreground">{d.customer_phone}</span>

@@ -547,7 +547,44 @@ export type SaleInput = {
   /** true = hold the stock for a confirmed order: stock comes off, but it isn't a sale (no
    *  revenue, no Zoho invoice) until it is confirmed. */
   hold?: boolean | undefined;
+  /** Billed by Sportagon Pvt Ltd (Zoho) or the proprietorship (IDFC / Odoo — never in Zoho). */
+  entity?: "pvt" | "prop" | undefined;
+  /** Payment already received (sales kept here; Zoho invoices take this from Zoho). */
+  paid?: boolean | undefined;
 };
+
+/** Remember a sale's entity / paid flag. */
+async function saveMeta(
+  db: Db,
+  docId: string,
+  m: { entity?: "pvt" | "prop" | undefined; paid?: boolean | undefined },
+  email: string | null,
+) {
+  if (!m.entity && !m.paid) return;
+  await db.from("sale_meta").upsert(
+    {
+      source: "app",
+      doc_kind: "invoice",
+      doc_id: docId,
+      entity: m.entity ?? null,
+      paid_at: m.paid ? new Date().toISOString() : null,
+      paid_by_email: m.paid ? email : null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "source,doc_kind,doc_id" },
+  );
+}
+
+async function entityOf(db: Db, docId: string) {
+  const { data } = await db
+    .from("sale_meta")
+    .select("entity")
+    .eq("source", "app")
+    .eq("doc_kind", "invoice")
+    .eq("doc_id", docId)
+    .maybeSingle();
+  return (data?.entity as string | null | undefined) ?? null;
+}
 export type SaleResult = {
   docNo: string;
   inZoho: boolean;
@@ -935,11 +972,12 @@ export const recordSale = createServerFn({ method: "POST" })
     if (data.hold) {
       const no = await nextLocalNo(db);
       const units = await applyDocs(db, [{ ...localDoc(no, inp, lines, "hold"), ...extra }], "app");
+      await saveMeta(db, no, { entity: data.entity }, email);
       return { docNo: no, inZoho: false, units };
     }
     const c = await cfg();
     let zohoError: string | undefined;
-    if (c.ok && data.zoho !== false) {
+    if (c.ok && data.zoho !== false && data.entity !== "prop") {
       try {
         const { doc, zohoId } = await zohoInvoice(c, db, inp, lines);
         const units = await applyDocs(db, [{ ...doc, ...extra, zoho_id: zohoId }], "zoho");
@@ -950,11 +988,15 @@ export const recordSale = createServerFn({ method: "POST" })
     }
     const no = await nextLocalNo(db);
     const units = await applyDocs(db, [{ ...localDoc(no, inp, lines), ...extra }], "app");
+    await saveMeta(db, no, { entity: data.entity, paid: data.paid }, email);
     return {
       docNo: no,
       inZoho: false,
       units,
-      zohoError: zohoError ?? (c.ok ? undefined : "Zoho Books isn't connected"),
+      zohoError:
+        data.entity === "prop"
+          ? undefined
+          : (zohoError ?? (c.ok ? undefined : "Zoho Books isn't connected")),
     };
   });
 
@@ -998,6 +1040,8 @@ async function pushLocal(
     throw new Error("This sale was cancelled");
   if (rows.some((r) => r.doc_status === "hold"))
     throw new Error("This is a held order — confirm the sale first");
+  if ((await entityOf(db, docId)) === "prop")
+    throw new Error("This is a Proprietorship sale — it isn't invoiced in Zoho");
   if (rows.some((r) => !r.product_id)) throw new Error("Every line needs a product first");
   const first = rows[0]!;
   const inp: SaleInput = {
@@ -1103,7 +1147,8 @@ export const confirmHeldSale = createServerFn({ method: "POST" })
       .eq("doc_kind", "invoice")
       .eq("doc_id", data.docId);
     const c = await cfg();
-    if (c.ok && data.zoho !== false) {
+    const prop = (await entityOf(db, data.docId)) === "prop";
+    if (c.ok && data.zoho !== false && !prop) {
       try {
         return await pushLocal(c, db, email, data.docId);
       } catch (e) {
@@ -1119,7 +1164,7 @@ export const confirmHeldSale = createServerFn({ method: "POST" })
       docNo: data.docId,
       inZoho: false,
       units: 0,
-      zohoError: c.ok ? undefined : "Zoho Books isn't connected",
+      zohoError: c.ok || prop ? undefined : "Zoho Books isn't connected",
     };
   });
 

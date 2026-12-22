@@ -99,6 +99,8 @@ export function RecordSale({
     return m;
   }, [edit]);
   const [toZoho, setToZoho] = useState(zohoOn);
+  const [entity, setEntity] = useState<"pvt" | "prop">("pvt");
+  const [paid, setPaid] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const upd = (id: string, patch: Partial<Line>) =>
@@ -200,7 +202,9 @@ export function RecordSale({
           phone: phone.trim() || undefined,
           gstin: business ? gstin.trim().toUpperCase() || undefined : undefined,
           note: note.trim() || undefined,
-          zoho: toZoho,
+          zoho: toZoho && entity === "pvt",
+          entity,
+          paid: !hold && paid,
           hold,
           incl,
           lines: filled.map((x) => ({
@@ -218,7 +222,7 @@ export function RecordSale({
         );
       else if (r.inZoho)
         toast.success(`Sold — Zoho invoice ${r.docNo} · ${r.units} units out of stock`);
-      else if (r.zohoError && toZoho)
+      else if (r.zohoError && toZoho && entity === "pvt")
         toast.warning(
           `Saved as ${r.docNo} and stock updated, but not in Zoho: ${r.zohoError}. Use "Send to Zoho" on the sale later.`,
           { duration: 12000 },
@@ -434,6 +438,34 @@ export function RecordSale({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!edit && (
+            <span
+              className="inline-flex rounded-full border p-0.5 text-xs font-semibold"
+              role="radiogroup"
+              aria-label="Billed by"
+            >
+              {(
+                [
+                  ["pvt", "Pvt Ltd · Zoho"],
+                  ["prop", "Proprietorship · IDFC"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={entity === k}
+                  className={cn(
+                    "rounded-full px-3 py-1",
+                    entity === k ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                  )}
+                  onClick={() => setEntity(k)}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+          )}
+          {!edit && entity === "pvt" && (
             <label
               className={cn("flex items-center gap-2 text-sm", !zohoOn && "opacity-60")}
               title={zohoOn ? "" : "Connect Zoho Books on this page first"}
@@ -445,6 +477,12 @@ export function RecordSale({
                 onChange={(e) => setToZoho(e.target.checked)}
               />
               Create the invoice in Zoho
+            </label>
+          )}
+          {!edit && (entity === "prop" || !(toZoho && zohoOn)) && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+              Payment received
             </label>
           )}
           {!edit && (

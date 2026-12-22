@@ -6,6 +6,8 @@ import { Card, CardTitle, Code } from "@/components/kit";
 import { cn } from "@/lib/utils";
 
 type Line = {
+  source?: string;
+  doc_id?: string;
   doc_kind: string;
   doc_status: string | null;
   doc_no: string | null;
@@ -31,12 +33,18 @@ export function SalesThisMonth({
   products,
   showMargin,
   costs = [],
+  tags,
 }: {
   sales: Line[];
   products: Product[];
   showMargin: boolean;
   /** courier, printing… paid to complete sales */
   costs?: { cost_date: string; amount: number }[];
+  /** Pvt Ltd / Proprietorship and paid flags (see saleTags) */
+  tags?: {
+    entityOf: (s: Line) => "pvt" | "prop" | null;
+    paidOf: (s: Line) => boolean;
+  };
 }) {
   const d = useMemo(() => {
     const now = new Date();
@@ -71,9 +79,13 @@ export function SalesThisMonth({
       paid = 0,
       unpaid = 0,
       overdue = 0,
-      unlinked = 0;
+      unlinked = 0,
+      pvt = 0,
+      prop = 0;
     for (const s of cur) {
       const a = amt(s);
+      if (tags?.entityOf(s) === "prop") prop += a;
+      else pvt += a;
       const dd = Number(s.doc_date.slice(8, 10));
       if (daily[dd - 1]) daily[dd - 1]!.Sales += a;
       if (s.doc_no && s.doc_kind === "invoice") docs.add(s.doc_no);
@@ -104,7 +116,7 @@ export function SalesThisMonth({
         cust.set(ck, c);
       }
       if (s.doc_kind === "invoice") {
-        if (s.doc_status === "paid") paid += a;
+        if (tags ? tags.paidOf(s) : s.doc_status === "paid") paid += a;
         else {
           unpaid += a;
           if (s.doc_status === "overdue") overdue += a;
@@ -133,6 +145,8 @@ export function SalesThisMonth({
       paid,
       unpaid,
       overdue,
+      pvt,
+      prop,
       unlinked,
       monthName: now.toLocaleString("en-IN", { month: "long" }),
     };
@@ -150,11 +164,15 @@ export function SalesThisMonth({
         <Stat
           label="Sales so far"
           value={inr(Math.round(d.revenue))}
-          sub={
+          sub={`${
             d.change != null
               ? `${d.change >= 0 ? "▲" : "▼"} ${Math.abs(d.change).toFixed(0)}% vs same days last month`
               : `day ${d.day} of ${d.daysIn}`
-          }
+          }${
+            Math.round(d.prop)
+              ? ` · Pvt Ltd ${inr(Math.round(d.pvt))} · Prop ${inr(Math.round(d.prop))}`
+              : ""
+          }`}
           tone={d.change != null && d.change < 0 ? "bad" : undefined}
         />
         <Stat

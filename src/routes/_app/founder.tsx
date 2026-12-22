@@ -16,11 +16,13 @@ import { useAuth } from "@/lib/auth";
 import { inr } from "@/lib/domain";
 import {
   countedCosts,
+  saleTags,
   useBills,
   usePayments,
   useProducts,
   useRefData,
   useSaleCosts,
+  useSaleMeta,
   useSales,
 } from "@/lib/data";
 import { billMoney } from "@/lib/finance";
@@ -76,6 +78,7 @@ function FounderPage() {
   const ref = useRefData();
   const products = useProducts();
   const sales = useSales(400);
+  const saleMeta = useSaleMeta();
   const saleCosts = useSaleCosts();
   const bills = useBills();
   const payments = usePayments();
@@ -115,12 +118,14 @@ function FounderPage() {
       targetMargin,
       today: new Date().toISOString().slice(0, 10),
       typeName,
+      entityOf: saleTags(saleMeta.data ?? []).entityOf as never,
       saleCosts: countedCosts(saleCosts.data ?? [], sales.data ?? []).map((c) => ({
         cost_date: c.cost_date,
         amount: Number(c.amount),
       })),
     });
   }, [
+    saleMeta.data,
     saleCosts.data,
     ref.data,
     products.data,
@@ -172,7 +177,15 @@ function FounderPage() {
 
       {/* P&L headline */}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
-        <Tile k="Revenue" v={rs(m.revenue)} sub={`${m.invoices} invoices · before GST`} />
+        <Tile
+          k="Revenue"
+          v={rs(m.revenue)}
+          sub={`${m.invoices} invoices · before GST${
+            Math.round(m.revenueProp)
+              ? ` · Pvt Ltd ${rs(m.revenue - m.revenueProp)} · Prop ${rs(m.revenueProp)}`
+              : ""
+          }`}
+        />
         <Tile
           k="Gross profit"
           v={rs(m.gross)}
