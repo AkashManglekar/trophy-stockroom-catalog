@@ -1890,16 +1890,6 @@ export type Database = {
         }
         Returns: Json
       }
-      set_sale_meta: {
-        Args: {
-          p_doc: string
-          p_entity: string | null
-          p_kind: string
-          p_paid: boolean | null
-          p_source: string
-        }
-        Returns: undefined
-      }
       reconcile_zoho_line: {
         Args: { p_line: string; p_old_qty: number; p_qstatus: string }
         Returns: boolean
@@ -1946,6 +1936,16 @@ export type Database = {
           p_source: string
         }
         Returns: number
+      }
+      set_sale_meta: {
+        Args: {
+          p_doc: string
+          p_entity: string
+          p_kind: string
+          p_paid: boolean
+          p_source: string
+        }
+        Returns: undefined
       }
       set_vendor_code: {
         Args: {
