@@ -166,8 +166,8 @@ function SalesPage() {
         p_source: d.source,
         p_kind: d.doc_kind,
         p_doc: d.doc_id,
-        p_entity: entity ?? null,
-        p_paid: paid ?? null,
+        p_entity: (entity ?? null) as string, // function accepts null
+        p_paid: (paid ?? null) as boolean, // function accepts null
       });
       if (error) throw new Error(errMsg(error));
       return paid === true
