@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ProductSearch } from "@/components/ProductSearch";
 import { toast } from "sonner";
 import { Plus, Scissors, Trash2, Undo2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -103,13 +104,15 @@ export function ReviewQueue({
               <strong className="wrap-any">{g.name}</strong>
               {canPublish && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Select
+                  <ProductSearch
                     aria-label={`Always map ${g.name} to one product`}
-                    className="h-8 w-56 text-xs"
-                    defaultValue=""
+                    className="w-64"
+                    placeholder="Always one product…"
+                    showStock={false}
+                    products={choices}
+                    value=""
                     disabled={!!busy}
-                    onChange={(e) => {
-                      const id = e.target.value;
+                    onChange={(id) => {
                       if (!id) return;
                       void run(
                         `m${g.key}`,
@@ -117,14 +120,7 @@ export function ReviewQueue({
                         `“${g.name}” now always means ${products.find((p) => p.id === id)?.code}`,
                       );
                     }}
-                  >
-                    <option value="">Always one product…</option>
-                    {choices.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.code} · {p.friendly_name}
-                      </option>
-                    ))}
-                  </Select>
+                  />
                   <Button
                     size="sm"
                     variant="ghost"
@@ -267,20 +263,14 @@ function SplitEditor({
       {rows.map((r, i) => (
         <div key={i} className="grid grid-cols-[minmax(0,1fr)_90px_auto] items-end gap-2">
           <Field label={i === 0 ? "Product" : ""}>
-            <Select
+            <ProductSearch
               aria-label={`Product ${i + 1}`}
+              products={choices}
               value={r.productId}
-              onChange={(e) =>
-                setRows(rows.map((x, j) => (j === i ? { ...x, productId: e.target.value } : x)))
+              onChange={(id) =>
+                setRows(rows.map((x, j) => (j === i ? { ...x, productId: id } : x)))
               }
-            >
-              <option value="">Choose…</option>
-              {choices.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.code} · {p.friendly_name} · {p.stock} in stock
-                </option>
-              ))}
-            </Select>
+            />
           </Field>
           <Field label={i === 0 ? "Qty" : ""}>
             <TextInput

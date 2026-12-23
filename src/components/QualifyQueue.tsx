@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ProductSearch } from "@/components/ProductSearch";
 import { toast } from "sonner";
 import { CheckCircle2, EyeOff, Link2, Plus, Trash2, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -640,11 +641,11 @@ function DocEditor({
                           label={k === 0 ? "Product" : ""}
                           className="col-span-2 sm:col-span-1"
                         >
-                          <Select
+                          <ProductSearch
                             aria-label={`${l.name} product ${k + 1}`}
+                            products={choices}
                             value={p.productId}
-                            onChange={(e) => {
-                              const id = e.target.value;
+                            onChange={(id) => {
                               setPart(i, k, {
                                 productId: id,
                                 ...(linkedProducts.has(id)
@@ -652,14 +653,7 @@ function DocEditor({
                                   : {}),
                               });
                             }}
-                          >
-                            <option value="">Choose…</option>
-                            {choices.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.code} · {c.friendly_name} · {c.stock} in stock
-                              </option>
-                            ))}
-                          </Select>
+                          />
                         </Field>
                         <Field label={k === 0 ? "Qty" : ""}>
                           <TextInput
