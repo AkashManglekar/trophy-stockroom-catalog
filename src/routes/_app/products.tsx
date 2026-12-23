@@ -189,6 +189,10 @@ function ProductsPage() {
     return m;
   }, [products.data, allCodes.data]);
 
+  const unlisted = useMemo(
+    () => new Set((ref.data?.divisions ?? []).filter((d) => d.unlisted).map((d) => d.code)),
+    [ref.data],
+  );
   const rows = useMemo(() => {
     if (!ref.data) return [];
     const q = qLocal.trim().toLowerCase();
@@ -201,6 +205,8 @@ function ProductsPage() {
       }))
       .filter(({ p, attn, pend }) => {
         const internal = !!families.data?.find((f) => f.id === p.family_id)?.internal;
+        // Off-listing categories (Sports Goods) only show when picked in Division.
+        if (unlisted.has(p.div) && search.div !== p.div) return false;
         const shown = !HIDDEN_STATUSES.includes(p.status);
         const price = Number(p.mrp) > 0 ? Number(p.mrp) : null;
         const nPhotos = photoMap.get(p.id)?.length ?? 0;
@@ -256,6 +262,7 @@ function ProductsPage() {
       .sort((a, b) => a.p.code.localeCompare(b.p.code, undefined, { numeric: true }));
   }, [
     ref.data,
+    unlisted,
     products.data,
     families.data,
     photoMap,
@@ -507,6 +514,7 @@ function ProductsPage() {
             {ref.data.divisions.map((d) => (
               <option key={d.code} value={d.code}>
                 {d.name}
+                {d.unlisted ? " (not listed)" : ""}
               </option>
             ))}
           </Select>

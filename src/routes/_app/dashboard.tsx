@@ -222,7 +222,12 @@ function Dashboard() {
   ]);
 
   const toOrder = useOrderNextCount(activeProducts, ref.data);
-  const pending = activeProducts.filter((p) => pendingDetails(p, ref.data!).length > 0);
+  // Off-listing categories (Sports Goods) are bought per order: no listing chores, no reorders.
+  const unlistedDivs = new Set(
+    (ref.data?.divisions ?? []).filter((x) => x.unlisted).map((x) => x.code),
+  );
+  const listedProducts = activeProducts.filter((p) => !unlistedDivs.has(p.div));
+  const pending = listedProducts.filter((p) => pendingDetails(p, ref.data!).length > 0);
   if (!ref.data || products.isLoading) return <Empty>Loading…</Empty>;
   const ch = pctChange(d.sThis, d.sPrev);
   const fam = families.data ?? [];
@@ -312,7 +317,7 @@ function Dashboard() {
         />
       </div>
 
-      <OrderNext products={activeProducts} families={fam} ref_={ref.data} sold30={d.soldQty} />
+      <OrderNext products={listedProducts} families={fam} ref_={ref.data} sold30={d.soldQty} />
 
       <QualifyNotice />
       <SalesThisMonth

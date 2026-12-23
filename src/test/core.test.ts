@@ -33,6 +33,7 @@ const TR: Division = {
   bulk_min_qty: 25,
   pricing_mode: "bands",
   sort: 1,
+  unlisted: false,
 };
 const AP: Division = {
   ...TR,

@@ -105,8 +105,12 @@ function FounderPage() {
     const targetMargin = divs.length
       ? Math.round(divs.reduce((a, d) => a + Number(d.target_margin ?? 45), 0) / divs.length)
       : 45;
-    const typeName = (p: { div: string; type: string }) =>
-      ref.data!.types.find((t) => t.div === p.div && t.code === p.type)?.name ?? p.type;
+    // Off-listing categories (Sports Goods) are reported as one line.
+    const typeName = (p: { div: string; type: string }) => {
+      const d = ref.data!.divisions.find((x) => x.code === p.div);
+      if (d?.unlisted) return d.name;
+      return ref.data!.types.find((t) => t.div === p.div && t.code === p.type)?.name ?? p.type;
+    };
     return computeMetrics({
       months,
       sales: live as never,

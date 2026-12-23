@@ -45,7 +45,11 @@ export function AddFromLine({
   const t = types.find((x) => `${x.div}:${x.code}` === type);
   const [gst, setGst] = useState(String(line.gst ?? t?.gst ?? 18));
   const [internal, setInternal] = useState(true);
-  const [remember, setRemember] = useState(true);
+  // Sports goods sit on generic Zoho items ("Racket" for squash and pickleball alike), so
+  // linking the Zoho item to one product would mismatch later orders — off by default there.
+  const isUnlisted = (v: string) =>
+    !!ref_.divisions.find((d) => d.code === v.split(":")[0])?.unlisted;
+  const [remember, setRemember] = useState(!isUnlisted(type));
   const [busy, setBusy] = useState(false);
 
   const each = line.qty > 0 ? line.amount / line.qty : 0;
@@ -152,7 +156,14 @@ export function AddFromLine({
       <b className="text-sm">New product from this line</b>
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <Field label="What is it">
-          <Select aria-label="Product type" value={type} onChange={(e) => setType(e.target.value)}>
+          <Select
+            aria-label="Product type"
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value);
+              setRemember(!isUnlisted(e.target.value));
+            }}
+          >
             <option value="">Choose…</option>
             {ref_.divisions
               .filter((d) => types.some((x) => x.div === d.code))

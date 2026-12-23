@@ -378,6 +378,7 @@ export type Database = {
           rounding: number
           sort: number
           target_margin: number
+          unlisted: boolean
         }
         ComputedFields: never
         Insert: {
@@ -393,6 +394,7 @@ export type Database = {
           rounding?: number
           sort?: number
           target_margin?: number
+          unlisted?: boolean
         }
         Update: {
           bulk_min_qty?: number
@@ -407,6 +409,7 @@ export type Database = {
           rounding?: number
           sort?: number
           target_margin?: number
+          unlisted?: boolean
         }
         Relationships: []
       }
