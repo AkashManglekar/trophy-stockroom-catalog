@@ -6,6 +6,7 @@ import { Field, Select, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 
 export const COST_TYPES = [
+  "Packaging & Transport",
   "Courier",
   "Printing",
   "Engraving",

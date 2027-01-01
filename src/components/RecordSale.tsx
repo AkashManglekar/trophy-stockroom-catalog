@@ -27,6 +27,8 @@ export type SaleEdit = {
 };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const blank = (): Line => ({ id: uid(), q: "", productId: "", qty: "1", price: "", gst: "" });
+/** Services (Packaging & Transport…) are sold but never stocked. */
+const isService = (p: { div: string }) => p.div === "SV";
 
 /**
  * Sell from the stockroom: products, quantity, price and customer. Stock comes off at once; with
@@ -92,6 +94,10 @@ export function RecordSale({
   /** Prices typed include GST (default) or are before GST. */
   const [incl, setIncl] = useState(true);
   const [costs, setCosts] = useState<CostRow[]>(edit?.costs ?? []);
+  const pkt = useMemo(
+    () => products.find((p) => p.div === "SV" && p.type === "PKT" && p.status !== "Archived"),
+    [products],
+  );
   // Units this sale already took out: available again while correcting it.
   const already = useMemo(() => {
     const m = new Map<string, number>();
@@ -136,7 +142,7 @@ export function RecordSale({
           : typedGst != null && (typedGst < 0 || typedGst > 40)
             ? "GST between 0 and 40%"
             : "";
-    const short = p && qty != null && qty > p.stock + (already.get(p.id) ?? 0);
+    const short = p && !isService(p) && qty != null && qty > p.stock + (already.get(p.id) ?? 0);
     const belowFloor =
       p && each != null && p.floor_price != null && each / (1 + gst / 100) < Number(p.floor_price);
     return { l, p, qty, price, gst, ownGst, typedGst, total, problem, short, belowFloor };
@@ -144,7 +150,7 @@ export function RecordSale({
   const filled = rows.filter((r) => r.l.productId || r.l.q.trim());
   const total = filled.reduce((a, r) => a + r.total, 0);
   const beforeGst = filled.reduce((a, r) => a + r.total / (1 + r.gst / 100), 0);
-  const units = filled.reduce((a, r) => a + (r.qty ?? 0), 0);
+  const units = filled.reduce((a, r) => a + (r.p && isService(r.p) ? 0 : (r.qty ?? 0)), 0);
   const extra = costTotal(costs);
   const goodsCost = filled.every((r) => r.p && r.p.landed != null)
     ? filled.reduce((a, r) => a + (r.qty ?? 0) * Number(r.p!.landed ?? 0), 0)
@@ -368,7 +374,10 @@ export function RecordSale({
                   <>
                     <Code>{p.code}</Code>
                     <span>
-                      {p.stock} in stock · MRP {inr(p.mrp)} · GST {ownGst}%
+                      {isService(p)
+                        ? "service · price varies"
+                        : `${p.stock} in stock · MRP ${inr(p.mrp)}`}{" "}
+                      · GST {ownGst}%
                     </span>
                   </>
                 )}
@@ -382,7 +391,7 @@ export function RecordSale({
         <datalist id="sale-products">
           {sellable.map((p) => (
             <option key={p.id} value={`${p.code} · ${p.friendly_name}`}>
-              {p.stock} in stock · {inr(p.mrp)}
+              {isService(p) ? "service · price varies" : `${p.stock} in stock · ${inr(p.mrp)}`}
             </option>
           ))}
         </datalist>
@@ -394,6 +403,31 @@ export function RecordSale({
         >
           <Plus className="size-4" /> Another product
         </Button>
+        {pkt && !lines.some((l) => l.productId === pkt.id) && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-fit rounded-full"
+            title="Charged on the invoice at 18% GST; type what you charge, and add what it cost you below"
+            onClick={() => {
+              setLines((ls) => [
+                ...ls.filter((l) => l.productId || l.q.trim()),
+                {
+                  ...blank(),
+                  productId: pkt.id,
+                  q: `${pkt.code} · ${pkt.friendly_name}`,
+                },
+              ]);
+              setCosts((cs) =>
+                cs.some((c) => c.category === "Packaging & Transport")
+                  ? cs
+                  : [...cs, { category: "Packaging & Transport", amount: "", remark: "" }],
+              );
+            }}
+          >
+            <Plus className="size-4" /> Packaging &amp; Transport
+          </Button>
+        )}
       </div>
 
       <SaleCostsEditor rows={costs} onChange={setCosts} />

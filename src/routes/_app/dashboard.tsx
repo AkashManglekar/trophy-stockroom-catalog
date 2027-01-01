@@ -226,7 +226,7 @@ function Dashboard() {
   const unlistedDivs = new Set(
     (ref.data?.divisions ?? []).filter((x) => x.unlisted).map((x) => x.code),
   );
-  const listedProducts = activeProducts.filter((p) => !unlistedDivs.has(p.div));
+  const listedProducts = activeProducts.filter((p) => !unlistedDivs.has(p.div) && p.div !== "SV");
   const pending = listedProducts.filter((p) => pendingDetails(p, ref.data!).length > 0);
   if (!ref.data || products.isLoading) return <Empty>Loading…</Empty>;
   const ch = pctChange(d.sThis, d.sPrev);

@@ -373,10 +373,27 @@ function DocEditor({
       (c) => costKey(c) === costKey({ source, doc_kind: "invoice", doc_id: docId }),
     );
   const [costs, setCosts] = useState<CostRow[] | null>(null);
-  const costRows =
-    costs ?? costRowsFrom(costsOf(doc.source, doc.docId).filter((c) => c.doc_kind === doc.kind));
   const [busy, setBusy] = useState(false);
   const credit = doc.kind === "credit";
+  // A Packaging & Transport line is charged at a price typed per order; what it cost goes in a
+  // sale cost, so one is opened for it.
+  const pktIds = useMemo(
+    () => new Set(products.filter((p) => p.div === "SV" && p.type === "PKT").map((p) => p.id)),
+    [products],
+  );
+  const savedCosts = costRowsFrom(
+    costsOf(doc.source, doc.docId).filter((c) => c.doc_kind === doc.kind),
+  );
+  const needsPkt =
+    !credit &&
+    costs === null &&
+    lines.some((l) => l.parts.some((p) => pktIds.has(p.productId))) &&
+    !savedCosts.some((c) => c.category === "Packaging & Transport");
+  const costRows =
+    costs ??
+    (needsPkt
+      ? [...savedCosts, { category: "Packaging & Transport", amount: "", remark: "" }]
+      : savedCosts);
   const choices = useMemo(
     () =>
       products

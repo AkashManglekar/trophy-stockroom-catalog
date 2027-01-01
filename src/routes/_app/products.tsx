@@ -308,7 +308,10 @@ function ProductsPage() {
           maxP: prices.length ? Math.max(...prices) : null,
           stock: items.reduce((a, x) => a + x.p.stock, 0),
           // showroom samples never count as out of stock
-          outSizes: items.filter((x) => x.p.stock <= 0 && !x.p.sample_piece).length,
+          outSizes: items.filter((x) => x.p.stock <= 0 && !x.p.sample_piece && x.p.div !== "SV")
+            .length,
+          // services (Packaging & Transport…) are never stocked
+          service: items[0]!.p.div === "SV",
           likes: likes.data?.get(fam?.code ?? items[0]!.p.code) ?? 0,
           photo: withPhoto ? (photoMap.get(withPhoto.p.id)?.[0]?.path ?? "") : "",
           attn: [...new Set(items.flatMap((x) => x.attn))],
@@ -825,12 +828,12 @@ function ProductsPage() {
                             className="aspect-square w-full bg-white object-contain"
                           />
                           <BrandMark size="xs" />
-                          {g.stock <= 0 && !g.sample && <OutStamp size="sm" />}
+                          {g.stock <= 0 && !g.sample && !g.service && <OutStamp size="sm" />}
                         </span>
                       ) : (
                         <span className="relative grid aspect-square place-items-center bg-muted text-xs text-muted-foreground">
                           <span className="code-tag">{g.code}</span>no photo
-                          {g.stock <= 0 && !g.sample && <OutStamp size="sm" />}
+                          {g.stock <= 0 && !g.sample && !g.service && <OutStamp size="sm" />}
                         </span>
                       )}
                       <span className="grid min-w-0 gap-1 p-3 text-[12.5px]">
