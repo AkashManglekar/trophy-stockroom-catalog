@@ -579,12 +579,12 @@ export type Database = {
           created_at: string | null
           customisable: boolean | null
           description: string | null
-          discount_pct: number | null
-          discount_until: string | null
           dim_height: number | null
           dim_note: string | null
           dim_unit: string
           dim_width: number | null
+          discount_pct: number | null
+          discount_until: string | null
           div: string
           extra_cost: number | null
           family_id: string
@@ -629,12 +629,12 @@ export type Database = {
           created_at?: string | null
           customisable?: boolean | null
           description?: string | null
-          discount_pct?: number | null
-          discount_until?: string | null
           dim_height?: number | null
           dim_note?: string | null
           dim_unit?: string
           dim_width?: number | null
+          discount_pct?: number | null
+          discount_until?: string | null
           div: string
           extra_cost?: number | null
           family_id: string
@@ -678,12 +678,12 @@ export type Database = {
           created_at?: string | null
           customisable?: boolean | null
           description?: string | null
-          discount_pct?: number | null
-          discount_until?: string | null
           dim_height?: number | null
           dim_note?: string | null
           dim_unit?: string
           dim_width?: number | null
+          discount_pct?: number | null
+          discount_until?: string | null
           div?: string
           extra_cost?: number | null
           family_id?: string
