@@ -124,12 +124,9 @@ export function CatalogueError() {
   );
 }
 
+/** Prices are always shown in whole rupees. */
 const inr = (n: number) =>
-  "₹" +
-  Number(n).toLocaleString("en-IN", {
-    minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2,
-    maximumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2,
-  });
+  "₹" + Math.round(Number(n)).toLocaleString("en-IN", { maximumFractionDigits: 0 });
 /** Price with the MRP struck through and the % off, when on offer. */
 function PriceTag({
   now,

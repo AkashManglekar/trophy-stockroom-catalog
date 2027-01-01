@@ -216,7 +216,7 @@ export function discountNow(p: {
   if (p.discount_until && p.discount_until < istToday()) return null;
   return d;
 }
-/** What the customer pays today incl. GST: the MRP less any discount in force. */
+/** What the customer pays today incl. GST: the MRP less any discount in force, in whole rupees. */
 export function priceNow(p: {
   mrp?: number | string | null;
   discount_pct?: number | string | null;
@@ -224,5 +224,5 @@ export function priceNow(p: {
 }): number | null {
   if (p.mrp == null) return null;
   const d = discountNow(p);
-  return d ? Math.round(Number(p.mrp) * (1 - d / 100) * 100) / 100 : Number(p.mrp);
+  return d ? Math.round(Number(p.mrp) * (1 - d / 100)) : Number(p.mrp);
 }
