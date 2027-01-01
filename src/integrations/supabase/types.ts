@@ -579,6 +579,8 @@ export type Database = {
           created_at: string | null
           customisable: boolean | null
           description: string | null
+          discount_pct: number | null
+          discount_until: string | null
           dim_height: number | null
           dim_note: string | null
           dim_unit: string
@@ -627,6 +629,8 @@ export type Database = {
           created_at?: string | null
           customisable?: boolean | null
           description?: string | null
+          discount_pct?: number | null
+          discount_until?: string | null
           dim_height?: number | null
           dim_note?: string | null
           dim_unit?: string
@@ -674,6 +678,8 @@ export type Database = {
           created_at?: string | null
           customisable?: boolean | null
           description?: string | null
+          discount_pct?: number | null
+          discount_until?: string | null
           dim_height?: number | null
           dim_note?: string | null
           dim_unit?: string
@@ -1769,6 +1775,10 @@ export type Database = {
       }
     }
     Functions: {
+      active_discount: {
+        Args: { p_pct: number; p_until: string }
+        Returns: number
+      }
       adjust_stock: {
         Args: {
           p_note: string

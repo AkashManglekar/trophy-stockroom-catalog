@@ -30,8 +30,10 @@ import {
   AWARD_CLASSES,
   HIDDEN_STATUSES,
   PRODUCT_STATUSES,
+  discountNow,
   inr,
   num,
+  priceNow,
   pct,
   type Photo,
   type Product,
@@ -310,6 +312,11 @@ function ProductsPage() {
           // showroom samples never count as out of stock
           outSizes: items.filter((x) => x.p.stock <= 0 && !x.p.sample_piece && x.p.div !== "SV")
             .length,
+          // biggest discount in force across its sizes
+          off: items.reduce<number | null>((a, x) => {
+            const d = discountNow(x.p);
+            return d != null && (a == null || d > a) ? d : a;
+          }, null),
           // services (Packaging & Transport…) are never stocked
           service: items[0]!.p.div === "SV",
           likes: likes.data?.get(fam?.code ?? items[0]!.p.code) ?? 0,
@@ -886,6 +893,11 @@ function ProductsPage() {
                           </Pill>
                         )}
                         {g.sample && <Pill className="w-fit">sample</Pill>}
+                        {g.off != null && (
+                          <Pill tone="ok" className="w-fit">
+                            {g.off}% off
+                          </Pill>
+                        )}
                         {g.internal && (
                           <Pill className="w-fit">
                             <EyeOff className="size-3" /> internal
@@ -954,6 +966,11 @@ function ProductsPage() {
                             {g.name || g.typeName}{" "}
                             {g.attn.includes("name") && <Pill tone="warn">name needed</Pill>}
                             {g.internal && <Pill className="ml-1">internal</Pill>}
+                            {g.off != null && (
+                              <Pill tone="ok" className="ml-1">
+                                {g.off}% off
+                              </Pill>
+                            )}
                             {g.pend.length > 0 && (
                               <Pill tone="warn" className="ml-1">
                                 details pending
@@ -1934,6 +1951,7 @@ function ProductPanel({
                 size of this design; the price above still guides sales.
               </span>
             </label>
+            <DiscountEditor p={p} ro={ro} save={save} floor={live?.floor ?? null} />
           </section>
         </>
       )}
@@ -2246,5 +2264,91 @@ function SellingGst({
         </button>
       )}
     </span>
+  );
+}
+
+/** % off the MRP for this size, optionally until a date; shown struck-through on the catalogue. */
+function DiscountEditor({
+  p,
+  ro,
+  save,
+  floor,
+}: {
+  p: Product;
+  ro: boolean;
+  save: (patch: Partial<Product>, msg?: string) => Promise<void>;
+  floor: number | null;
+}) {
+  const now = discountNow(p);
+  const pay = priceNow(p);
+  const exGst = pay != null ? pay / (1 + Number(p.gst ?? 18) / 100) : null;
+  const belowFloor = now != null && exGst != null && floor != null && exGst < floor;
+  const belowCost = now != null && exGst != null && p.landed != null && exGst < Number(p.landed);
+  const ended = p.discount_pct != null && now == null;
+  return (
+    <div className="grid gap-2 rounded-xl border border-dashed p-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Discount % off MRP" hint="Blank = no discount">
+          <TextInput
+            key={`d${p.id}${p.discount_pct ?? ""}`}
+            disabled={ro}
+            inputMode="decimal"
+            placeholder="e.g. 25"
+            defaultValue={p.discount_pct ?? ""}
+            onBlur={(e) => {
+              const v = e.target.value.trim() === "" ? null : num(e.target.value);
+              if (v != null && (v <= 0 || v >= 90)) {
+                toast.error("Discount must be between 0 and 90%");
+                return;
+              }
+              if (v !== (p.discount_pct == null ? null : Number(p.discount_pct)))
+                void save(
+                  { discount_pct: v, ...(v == null ? { discount_until: null } : {}) },
+                  v == null ? "Discount removed" : `${v}% off — on the catalogue now`,
+                );
+            }}
+          />
+        </Field>
+        <Field label="Until (optional)" hint="Last day of the offer">
+          <TextInput
+            key={`u${p.id}${p.discount_until ?? ""}`}
+            disabled={ro || p.discount_pct == null}
+            type="date"
+            defaultValue={p.discount_until ?? ""}
+            onBlur={(e) => {
+              const v = e.target.value || null;
+              if (v !== p.discount_until)
+                void save({ discount_until: v }, v ? `Offer ends ${v}` : "Offer has no end date");
+            }}
+          />
+        </Field>
+      </div>
+      {now != null && pay != null && (
+        <p className="text-sm">
+          Customer pays <s className="text-muted-foreground">{inr(p.mrp)}</s>{" "}
+          <b className="text-[#0A7D3B]">{inr(pay)}</b> incl. GST ({inr(exGst)} before GST)
+          {p.discount_until ? ` · until ${p.discount_until}` : ""}
+        </p>
+      )}
+      {belowCost ? (
+        <Pill tone="bad" className="w-fit">
+          below landed cost
+        </Pill>
+      ) : belowFloor ? (
+        <Pill tone="warn" className="w-fit">
+          below floor price {inr(floor)}
+        </Pill>
+      ) : null}
+      {ended && (
+        <p className="text-xs text-muted-foreground">
+          The {Number(p.discount_pct)}% offer ended on {p.discount_until} — the catalogue shows the
+          full price.
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        For this size only. To put a whole design (or many) on offer, select them and use the bulk
+        action “Set discount”.
+      </p>
+    </div>
   );
 }

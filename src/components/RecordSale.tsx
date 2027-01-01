@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
-import { inr, num, today, type Product } from "@/lib/domain";
+import { discountNow, inr, num, priceNow, today, type Product } from "@/lib/domain";
 import { errMsg, useInvalidate } from "@/lib/data";
 import { recordSale, updateSale } from "@/lib/zoho-sync.functions";
 import { Card, CardTitle, Code, Field, Notice, Pill, Select, TextInput } from "@/components/kit";
@@ -80,7 +80,7 @@ export function RecordSale({
                 ...blank(),
                 q: `${first.code} · ${first.friendly_name}`,
                 productId: first.id,
-                price: first.mrp != null ? String(first.mrp) : "",
+                price: priceNow(first) != null ? String(priceNow(first)) : "",
               }
             : blank(),
         ],
@@ -119,7 +119,7 @@ export function RecordSale({
     upd(id, {
       q: text,
       productId: p?.id ?? "",
-      ...(p ? { price: p.mrp != null ? String(p.mrp) : "", gst: "" } : {}),
+      ...(p ? { price: priceNow(p) != null ? String(priceNow(p)) : "", gst: "" } : {}),
     });
   };
 
@@ -376,7 +376,7 @@ export function RecordSale({
                     <span>
                       {isService(p)
                         ? "service · price varies"
-                        : `${p.stock} in stock · MRP ${inr(p.mrp)}`}{" "}
+                        : `${p.stock} in stock · MRP ${inr(p.mrp)}${discountNow(p) ? ` · ${discountNow(p)}% off → ${inr(priceNow(p))}` : ""}`}{" "}
                       · GST {ownGst}%
                     </span>
                   </>

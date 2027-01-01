@@ -18,6 +18,7 @@ export const BULK_ACTIONS = [
   { k: "vendor", label: "Change preferred vendor" },
   { k: "gst", label: "Change selling GST" },
   { k: "price", label: "Change price rule" },
+  { k: "discount", label: "Set discount (% off MRP)" },
   { k: "por", label: "Contact for price on / off" },
   { k: "custom", label: "Customisable yes / no" },
   { k: "sample", label: "Showroom sample (not bought, not invoiced) yes / no" },
@@ -136,6 +137,18 @@ export function BulkActions({
           await update({ price_mode: v, price_value: value });
           await reprice();
           msg = `Price rule changed on ${ids.length} products`;
+          break;
+        }
+        case "discount": {
+          const pctOff = v.trim() === "" ? null : Number(v);
+          await update({
+            discount_pct: pctOff,
+            discount_until: pctOff == null ? null : v2 || null,
+          });
+          msg =
+            pctOff == null
+              ? `Discount removed from ${ids.length} products`
+              : `${pctOff}% off on ${ids.length} products${v2 ? ` until ${v2}` : ""} — on the catalogue now`;
           break;
         }
         case "por":
@@ -290,9 +303,11 @@ export function BulkActions({
         ? true
         : k === "price"
           ? !!v && (v === "auto" || Number(v2) > 0)
-          : k === "delete"
-            ? !!v && sure
-            : !!v));
+          : k === "discount"
+            ? v.trim() === "" || (Number(v) > 0 && Number(v) < 90)
+            : k === "delete"
+              ? !!v && sure
+              : !!v));
   const scope =
     k === "type" || k === "mat" || k === "sport" || k === "catalogue"
       ? `${designs} design${designs === 1 ? "" : "s"} (all their sizes)`
@@ -400,6 +415,30 @@ export function BulkActions({
                 />
               </Field>
             )}
+          </>
+        )}
+        {k === "discount" && (
+          <>
+            <Field label="% off MRP" hint="Blank removes the discount">
+              <TextInput
+                aria-label="Discount percent"
+                inputMode="decimal"
+                className="w-24"
+                placeholder="e.g. 25"
+                value={v}
+                onChange={(e) => setV(e.target.value)}
+              />
+            </Field>
+            <Field label="Until (optional)">
+              <TextInput
+                aria-label="Discount until"
+                type="date"
+                className="w-40"
+                value={v2}
+                disabled={v.trim() === ""}
+                onChange={(e) => setV2(e.target.value)}
+              />
+            </Field>
           </>
         )}
         {k === "por" && (

@@ -9,8 +9,12 @@ export type CatalogueVariant = {
   colour: string;
   /** This variant's own main photo, when it has one. */
   photo: string | null;
-  /** null = "Contact for price" (customised, or not priced yet). */
+  /** null = "Contact for price" (customised, or not priced yet). What the customer pays today. */
   price: number | null;
+  /** The MRP before the discount, when this size is on offer. */
+  mrp: number | null;
+  /** Discount % in force today, when on offer. */
+  off: number | null;
   sku: string;
   /** false = none on the shelf right now (can still be ordered; takes longer). */
   inStock: boolean;
@@ -36,6 +40,8 @@ export type CatalogueItem = {
   photos: string[];
   /** Some size is on the shelf right now. */
   inStock: boolean;
+  /** Biggest discount % across its sizes, when any is on offer. */
+  off: number | null;
 };
 export type CatalogueData = { items: CatalogueItem[]; updatedAt: string };
 
@@ -67,6 +73,8 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
           colour: String(v.colour ?? ""),
           photo: v.photo ? `/media/${v.photo}` : null,
           price: v.price == null ? null : Number(v.price),
+          mrp: v.mrp == null ? null : Number(v.mrp),
+          off: v.off == null ? null : Number(v.off),
           sku: String(v.sku ?? ""),
           inStock: (v as { in_stock?: unknown }).in_stock !== false,
         }));
@@ -86,6 +94,10 @@ export const getCatalogue = createServerFn({ method: "GET" }).handler(
           addedAt: String(r.added_at ?? ""),
           photos: (r.photos ?? []).filter(Boolean).map((p) => `/media/${p}`),
           inStock: variants.some((v) => v.inStock),
+          off: variants.reduce<number | null>(
+            (a, v) => (v.off != null && v.price != null && (a == null || v.off > a) ? v.off : a),
+            null,
+          ),
         };
       }),
       updatedAt: new Date().toISOString(),

@@ -203,3 +203,26 @@ export const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 export const today = () => new Date().toISOString().slice(0, 10);
+
+/** India's date today (YYYY-MM-DD). */
+const istToday = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+/** The discount % in force today (none after its end date), or null. */
+export function discountNow(p: {
+  discount_pct?: number | string | null;
+  discount_until?: string | null;
+}): number | null {
+  const d = Number(p.discount_pct ?? 0);
+  if (!(d > 0)) return null;
+  if (p.discount_until && p.discount_until < istToday()) return null;
+  return d;
+}
+/** What the customer pays today incl. GST: the MRP less any discount in force. */
+export function priceNow(p: {
+  mrp?: number | string | null;
+  discount_pct?: number | string | null;
+  discount_until?: string | null;
+}): number | null {
+  if (p.mrp == null) return null;
+  const d = discountNow(p);
+  return d ? Math.round(Number(p.mrp) * (1 - d / 100) * 100) / 100 : Number(p.mrp);
+}

@@ -60,6 +60,7 @@ const PRICE_BANDS = [
   { k: "1000-2500", label: "₹1,000 – ₹2,500", lo: 1000.01, hi: 2500 },
   { k: "2500+", label: "Above ₹2,500", lo: 2500.01, hi: Infinity },
   { k: "por", label: "Contact for price" },
+  { k: "offer", label: "On offer" },
 ] as const;
 const SORTS = [
   { k: "", label: "Featured" },
@@ -75,6 +76,7 @@ const NO_FILTERS: Filters = { q: "", g: "", sport: "", price: "", sort: "" };
 function inBand(it: CatalogueItem, band: string) {
   if (!band) return true;
   if (band === "por") return it.variants.some((v) => v.price == null) || it.price == null;
+  if (band === "offer") return it.off != null;
   const b = PRICE_BANDS.find((x) => x.k === band);
   if (!b || !("lo" in b)) return true;
   return it.variants.some((v) => v.price != null && v.price >= b.lo && v.price <= b.hi);
@@ -122,7 +124,55 @@ export function CatalogueError() {
   );
 }
 
-const inr = (n: number) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+const inr = (n: number) =>
+  "₹" +
+  Number(n).toLocaleString("en-IN", {
+    minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2,
+    maximumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2,
+  });
+/** Price with the MRP struck through and the % off, when on offer. */
+function PriceTag({
+  now,
+  was,
+  off,
+  dark,
+}: {
+  now: number | null;
+  was: number | null;
+  off: number | null;
+  dark?: boolean;
+}) {
+  if (now == null) return <>{priceText(now)}</>;
+  if (was == null || !off) return <>{inr(now)}</>;
+  return (
+    <span className="inline-flex flex-wrap items-baseline justify-end gap-x-1.5">
+      <s
+        className={cn(
+          "text-[12px] font-semibold sm:text-[13px]",
+          dark ? "text-white/60" : "text-muted-foreground",
+        )}
+        aria-label={`MRP ${inr(was)}`}
+      >
+        {inr(was)}
+      </s>
+      <span className={dark ? "" : "text-[#0A7D3B]"}>{inr(now)}</span>
+    </span>
+  );
+}
+/** "25% OFF" on the photo of an item on offer. */
+function OfferBadge({ off, className }: { off: number | null; className?: string }) {
+  if (!off) return null;
+  return (
+    <span
+      className={cn(
+        "pointer-events-none absolute left-12 top-3 z-[3] rounded-full bg-[#0A7D3B] px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-sm",
+        className,
+      )}
+    >
+      {Number.isInteger(off) ? off : off.toFixed(1)}% off
+    </span>
+  );
+}
 /** A price, or "Contact for price" for customised / not-yet-priced items. */
 const priceText = (n: number | null) => (n == null ? "Contact for price" : inr(n));
 
@@ -483,6 +533,7 @@ function ItemCard({
           </div>
           <BrandMark size="sm" />
           {out && <OutStamp />}
+          <OfferBadge off={v?.off ?? it.off} />
           {heart}
           {it.photos.length > 1 && (
             <>
@@ -522,6 +573,7 @@ function ItemCard({
           <img src={LOGO_MARK} alt="" loading="lazy" className="mx-auto size-10 opacity-30" />
           Photo coming soon
           {out && <OutStamp />}
+          <OfferBadge off={v?.off ?? it.off} />
           {heart}
         </div>
       )}
@@ -536,7 +588,7 @@ function ItemCard({
                 Contact for price
               </span>
             ) : (
-              priceText(priceOf(it, size))
+              <PriceTag now={priceOf(it, size)} was={wasOf(it, size)} off={offOf(it, size)} />
             )}
           </span>
         </div>
@@ -593,6 +645,11 @@ function ItemCard({
 
 const priceOf = (it: CatalogueItem, i: number): number | null =>
   it.variants[i] ? it.variants[i].price : it.price;
+/** The size shown when none is picked: the one at the "from" price. */
+const shownVariant = (it: CatalogueItem, i: number) =>
+  it.variants[i] ?? it.variants.find((v) => v.price === it.price);
+const wasOf = (it: CatalogueItem, i: number) => shownVariant(it, i)?.mrp ?? null;
+const offOf = (it: CatalogueItem, i: number) => shownVariant(it, i)?.off ?? null;
 /** Hide descriptions that only repeat the type ("Medal") or a size/colour. */
 const usefulDescription = (it: CatalogueItem) => {
   const d = it.description.trim().toLowerCase();
@@ -817,6 +874,7 @@ function Lightbox({
         </div>
         <BrandMark size="md" className="bottom-3 right-3" />
         {(item.variants[size] ? !item.variants[size].inStock : !item.inStock) && <OutStamp />}
+        <OfferBadge off={offOf(item, size) ?? item.off} className="left-3" />
         {item.photos.length > 1 && (
           <>
             <button
@@ -858,7 +916,12 @@ function Lightbox({
           />
         </span>
         <span className="whitespace-nowrap text-lg font-extrabold">
-          {priceText(priceOf(item, size))}
+          <PriceTag
+            now={priceOf(item, size)}
+            was={wasOf(item, size)}
+            off={offOf(item, size)}
+            dark
+          />
         </span>
       </div>
     </div>
